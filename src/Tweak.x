@@ -55,6 +55,7 @@ static void logClientAdRequest(NSURLRequest *request) {
 - (NSURLSessionDataTask *)dataTaskWithRequest:(NSURLRequest *)request
                             completionHandler:(void (^)(NSData *, NSURLResponse *, NSError *))completionHandler {
   logClientAdRequest(request);
+  if ([tweakDefaults boolForKey:@"TWAdBlockEnabled"]) [request.HTTPBody twab_recordTokenRequest:request];
   return %orig;
 }
 - (NSURLSessionUploadTask *)uploadTaskWithRequest:(NSURLRequest *)request

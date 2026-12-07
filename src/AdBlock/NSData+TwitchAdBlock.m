@@ -14,11 +14,13 @@ static NSMutableDictionary *twab_dictionary(id object, NSString *key) {
 @implementation NSData (TwitchAdBlock)
 - (void)twab_recordTokenRequest:(NSURLRequest *)request {
   if (![request.URL.host isEqualToString:@"gql.twitch.tv"] ||
-      ![request.URL.path isEqualToString:@"/gql"])
+      ![request.URL.path isEqualToString:@"/gql"] ||
+      [NSURLProtocol propertyForKey:TWAdBlockBackupRequestKey inRequest:request])
     return;
   id json = [NSJSONSerialization JSONObjectWithData:self options:0 error:nil];
   if (!json) return;
   NSArray *operations = [json isKindOfClass:NSArray.class] ? json : @[ json ];
+  BOOL isToken = NO;
   for (NSDictionary *operation in operations) {
     if (![operation isKindOfClass:NSDictionary.class]) continue;
     NSString *operationName = operation[@"operationName"];
@@ -33,7 +35,7 @@ static NSMutableDictionary *twab_dictionary(id object, NSString *key) {
       continue;
     NSDictionary *variables = operation[@"variables"];
     if (![variables isKindOfClass:NSDictionary.class]) continue;
-    [TWAdBlockBackups.shared recordTokenRequest:request];
+    isToken = YES;
     if (!TWAdBlockLogEnabled()) continue;
     NSDictionary *tokenParams = variables[@"params"] ?: variables[@"tokenParams"];
     if (![tokenParams isKindOfClass:NSDictionary.class]) tokenParams = variables;
@@ -50,6 +52,7 @@ static NSMutableDictionary *twab_dictionary(id object, NSString *key) {
                  persisted ? @"yes" : @"no",
                  [[headers sortedArrayUsingSelector:@selector(compare:)] componentsJoinedByString:@","]);
   }
+  [TWAdBlockBackups.shared recordGQLRequest:request isTokenRequest:isToken];
 }
 - (NSData *)twab_responseDataForRequest:(NSURLRequest *)request {
   if (!request) return self;

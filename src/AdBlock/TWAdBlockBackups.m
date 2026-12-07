@@ -83,10 +83,13 @@ static NSString *queryEncode(NSString *value) {
 @implementation TWAdBlockServedBackup
 @end
 
+NSString *const TWAdBlockBackupRequestKey = @"TWAdBlockBackupRequest";
+
 @interface TWAdBlockBackups ()
 @property(nonatomic, strong) dispatch_queue_t queue;
 @property(nonatomic, strong) NSURLSession *session;
 @property(nonatomic, copy) NSDictionary<NSString *, NSString *> *tokenHeaders;
+@property(nonatomic, assign) BOOL tokenHeadersFromTokenRequest;
 @property(nonatomic, strong) NSMutableDictionary<NSString *, NSURL *> *masterURLs;
 @property(nonatomic, strong) NSMutableDictionary<NSString *, TWAdBlockMediaInfo *> *media;
 @property(nonatomic, strong) NSMutableDictionary<NSString *, TWAdBlockBackupMaster *> *backupMasters;
@@ -131,20 +134,26 @@ static NSString *queryEncode(NSString *value) {
   return self;
 }
 
-- (void)recordTokenRequest:(NSURLRequest *)request {
+- (void)recordGQLRequest:(NSURLRequest *)request isTokenRequest:(BOOL)isToken {
   NSMutableDictionary *headers = [NSMutableDictionary dictionary];
+  __block BOOL hasClientID = NO;
   [request.allHTTPHeaderFields
       enumerateKeysAndObjectsUsingBlock:^(NSString *name, NSString *value, BOOL *stop) {
         NSString *lower = name.lowercaseString;
         if ([@[ @"content-length", @"content-type", @"sentry-trace", @"baggage" ]
                 containsObject:lower])
           return;
+        if ([lower isEqualToString:@"client-id"]) hasClientID = YES;
         headers[name] = value;
       }];
-  if (!headers.count) return;
+  if (!hasClientID) return;
   dispatch_async(self.queue, ^{
-    if (!self.tokenHeaders) TWAdBlockLog(@"BACKUP token headers captured (%lu)", (unsigned long)headers.count);
+    if (!isToken && self.tokenHeaders) return;
+    if (!self.tokenHeadersFromTokenRequest)
+      TWAdBlockLog(@"BACKUP token headers captured (%lu, from %@)", (unsigned long)headers.count,
+                   isToken ? @"token request" : @"other GQL request");
     self.tokenHeaders = headers;
+    if (isToken) self.tokenHeadersFromTokenRequest = YES;
   });
 }
 
@@ -421,6 +430,7 @@ static NSString *queryEncode(NSString *value) {
   }
                                                      options:0
                                                        error:nil];
+  [NSURLProtocol setProperty:@YES forKey:TWAdBlockBackupRequestKey inRequest:request];
   [self fetch:request
       completion:^(NSData *data, NSInteger status) {
         NSDictionary *json = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
