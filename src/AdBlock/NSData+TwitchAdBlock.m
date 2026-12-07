@@ -12,7 +12,7 @@ static NSMutableDictionary *twab_dictionary(id object, NSString *key) {
 }
 
 @implementation NSData (TwitchAdBlock)
-- (void)twab_recordTokenRequest:(NSURLRequest *)request {
+- (void)twab_recordGQLRequest:(NSURLRequest *)request {
   if (![request.URL.host isEqualToString:@"gql.twitch.tv"] ||
       ![request.URL.path isEqualToString:@"/gql"] ||
       [NSURLProtocol propertyForKey:TWAdBlockBackupRequestKey inRequest:request])

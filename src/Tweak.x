@@ -49,18 +49,18 @@ static void logClientAdRequest(NSURLRequest *request) {
 }
 - (NSURLSessionDataTask *)dataTaskWithRequest:(NSURLRequest *)request {
   logClientAdRequest(request);
-  if ([tweakDefaults boolForKey:@"TWAdBlockEnabled"]) [request.HTTPBody twab_recordTokenRequest:request];
+  if ([tweakDefaults boolForKey:@"TWAdBlockEnabled"]) [request.HTTPBody twab_recordGQLRequest:request];
   return %orig;
 }
 - (NSURLSessionDataTask *)dataTaskWithRequest:(NSURLRequest *)request
                             completionHandler:(void (^)(NSData *, NSURLResponse *, NSError *))completionHandler {
   logClientAdRequest(request);
-  if ([tweakDefaults boolForKey:@"TWAdBlockEnabled"]) [request.HTTPBody twab_recordTokenRequest:request];
+  if ([tweakDefaults boolForKey:@"TWAdBlockEnabled"]) [request.HTTPBody twab_recordGQLRequest:request];
   return %orig;
 }
 - (NSURLSessionUploadTask *)uploadTaskWithRequest:(NSURLRequest *)request
                                          fromData:(NSData *)bodyData {
-  if ([tweakDefaults boolForKey:@"TWAdBlockEnabled"]) [bodyData twab_recordTokenRequest:request];
+  if ([tweakDefaults boolForKey:@"TWAdBlockEnabled"]) [bodyData twab_recordGQLRequest:request];
   return %orig;
 }
 %end
