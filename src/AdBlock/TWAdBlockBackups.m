@@ -149,12 +149,14 @@ NSString *const TWAdBlockBackupRequestKey = @"TWAdBlockBackupRequest";
   if (!hasClientID) return;
   dispatch_async(self.queue, ^{
     if (self.tokenHeadersFromTokenRequest && !isToken) return;
-    // Logged once from another request and once from the first token request
-    if (!self.tokenHeaders || (isToken && !self.tokenHeadersFromTokenRequest))
+    // Logged when the source or the header names change (e.g. Authorization after sign-in)
+    NSString *names = [[headers.allKeys sortedArrayUsingSelector:@selector(compare:)]
+        componentsJoinedByString:@","];
+    NSString *oldNames = [[self.tokenHeaders.allKeys sortedArrayUsingSelector:@selector(compare:)]
+        componentsJoinedByString:@","];
+    if (isToken != self.tokenHeadersFromTokenRequest || ![names isEqualToString:oldNames])
       TWAdBlockLog(@"BACKUP token headers captured from %@ [%@]",
-                   isToken ? @"token request" : @"other GQL request",
-                   [[headers.allKeys sortedArrayUsingSelector:@selector(compare:)]
-                       componentsJoinedByString:@","]);
+                   isToken ? @"token request" : @"other GQL request", names);
     self.tokenHeaders = headers;
     if (isToken) self.tokenHeadersFromTokenRequest = YES;
   });
