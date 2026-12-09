@@ -20,9 +20,10 @@ and a summary (`-v` prints every check) and exits 1 if any audit fails:
    literal `class_getInstanceVariable(…, "name")` that `MEMBERS` doesn't list, the check asks for it. Ivars
    read through arrays (most of `Tweak.x`'s) aren't seen: keep `MEMBERS` and `OPTIONAL` in sync by hand.
 2. **Optional ivars.** The ivars the tweak sets to nil are still Swift `Optional`s of an object type
-   (`OPTIONAL`), so writing nil there is safe. A type reference can't be told apart from a struct without
-   resolving it, so `<ref>Sg` passes either way.
-3. **Strings.** The GQL operations, JSON keys and Swift runtime imports the tweak matches (`STRINGS`).
+   (`OPTIONAL`), so writing nil there is safe. Type references are resolved to a class, struct or enum; one
+   that can't be resolved fails.
+3. **Strings.** The GQL operations and JSON keys the tweak matches (`STRINGS`), and the Swift runtime
+   functions it rebinds with fishhook, which must still be in the import table (`IMPORTS`).
 4. **New ad code.** Every ObjC/Swift class (main binary, every `Twitch*` framework, React, IVS, Apollo) and
    GQL operation whose name looks ad-related (`AD_NAME`) is listed in `known-ad-names.txt`. A new one fails until someone looks at what it does and adds it
    (then, for a query, run `--update` to store its text).
