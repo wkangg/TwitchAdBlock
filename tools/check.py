@@ -15,7 +15,7 @@ Audits (exit 1 if any fails):
      .dylib or .deb), the commit it was built from has the same src/, include/, vendor/ and Makefile as this
      checkout, so it isn't a stale build.
 """
-import argparse, difflib, glob, io, json, os, plistlib, re, subprocess, sys, tarfile, time, zipfile
+import argparse, difflib, glob, io, json, lzma, os, plistlib, re, subprocess, sys, tarfile, time, zipfile
 TOOLS = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, TOOLS)
 from objcdump import MachO
@@ -306,7 +306,10 @@ def main():
 def stale_check(dylib):
     """The commit the dylib was built from (GIT_COMMIT, shown in Settings as "TwitchAdBlock vX.Y.Z (<hash>)"),
     or 'ERROR <why>' when it's unknown, was built from uncommitted changes, or the tweak's sources changed since."""
-    if dylib[:4] not in (b'\xcf\xfa\xed\xfe', b'\xca\xfe\xba\xbe'): return 'ERROR not a Mach-O dylib'
+    try:
+        m = MachO(dylib)
+    except Exception: return 'ERROR not a Mach-O dylib'
+    if any(fileoff + filesize > len(m.d) for _, _, fileoff, filesize in m.segs): return 'ERROR it\'s truncated'
     marker = re.search(rb'TwitchAdBlock v[^\x00()]* \(([0-9a-f]{7,40}|unknown)(-dirty)?\)', dylib)
     if not marker: return 'ERROR no "TwitchAdBlock v… (<commit>)" build marker in it'
     h = marker.group(1).decode()
@@ -314,7 +317,8 @@ def stale_check(dylib):
     if h == 'unknown': return 'ERROR built without git, so its source is unknown'
     def git(*args):
         try: return subprocess.run(['git', '-C', REPO] + list(args), capture_output=True, text=True)
-        except OSError: sys.exit('ERROR: git isn\'t installed, so audit 6 can\'t compare the build commit')
+        except OSError: return None
+    if not git('--version'): return 'ERROR git isn\'t installed, so the build commit can\'t be compared'
     if git('rev-parse', '--git-dir').returncode: return 'ERROR %s isn\'t a git checkout' % REPO
     if git('rev-parse', '--verify', '--quiet', h + '^{commit}').returncode:
         return 'ERROR built from %s, which this clone doesn\'t have (git fetch?)' % h
@@ -336,15 +340,17 @@ def dylib_from_deb(path):
     try:
         while o + 60 <= len(d):
             name, size = d[o:o + 16].decode().strip(), int(d[o + 48:o + 58])
+            if o + 60 + size > len(d): raise ValueError('%s is cut short' % name)
             if name.startswith('data.tar'):
                 with tarfile.open(fileobj=io.BytesIO(d[o + 60:o + 60 + size])) as t:
                     for m in t.getmembers():
                         if m.isfile() and os.path.basename(m.name) == 'TwitchAdBlock.dylib':
                             return t.extractfile(m).read()
             o += 60 + size + (size & 1)
-    except (ValueError, UnicodeDecodeError, tarfile.TarError) as e:
+    except (ValueError, EOFError, OSError, lzma.LZMAError, tarfile.TarError) as e:  # OSError: bad gzip
         sys.exit('ERROR: %s is damaged: %s' % (path, e))
     sys.exit('ERROR: no TwitchAdBlock.dylib in ' + path)
+
 
 if __name__ == '__main__':
     main()
