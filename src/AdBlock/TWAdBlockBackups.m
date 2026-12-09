@@ -35,6 +35,9 @@ static const NSTimeInterval kBackupLifetime = 5 * 60;
 static const NSTimeInterval kRequestTimeout = 1.5;
 // How long a poll that finds no backup may serve the last clean one again instead of the ads
 static const NSTimeInterval kStaleBackupLifetime = 10;
+// How long a backup session with ads is kept to be re-read: its own ad (~15-30 s) plus the ~30 s
+// Twitch leaves a finished ad in the playlist
+static const NSTimeInterval kKeepWithAdsLifetime = 90;
 
 static NSString *channelForMaster(NSURL *URL) {
   if (![URL.host isEqualToString:@"usher.ttvnw.net"]) return nil;
@@ -310,14 +313,17 @@ NSString *const TWAdBlockBackupRequestKey = @"TWAdBlockBackupRequest";
                                             backup ? backup.stateDescription
                                                    : [NSString stringWithFormat:@"playlist failed (%ld)",
                                                                                 (long)status]);
-                               // A backup with ads keeps its token, so a later poll re-reads the
-                               // same session and gets it once its ad is over. ryanbr's vaft
-                               // (68.5.116): every new token is a new viewer session Twitch can
-                               // give an ad of its own, so new tokens kept finding ads. A failed
-                               // playlist (e.g. an expired token) gets a new token next time
-                               if (!backup)
-                                 [self.backupMasters
-                                     removeObjectForKey:[self keyForChannel:info.channel type:type]];
+                               // A young session with ads (its own ad, opened during this break)
+                               // keeps its token, so a later poll re-reads it and gets it once
+                               // that ad is over. ryanbr's vaft (68.5.116): every new token is a
+                               // new viewer session Twitch can give an ad of its own. An older one
+                               // likely carries this break's ad, and a failed or empty playlist
+                               // may be an expired token: those get a new token next time
+                               NSString *key = [self keyForChannel:info.channel type:type];
+                               NSDate *opened = self.backupMasters[key].date;
+                               if (!backup.adSegments || !opened ||
+                                   -opened.timeIntervalSinceNow > kKeepWithAdsLifetime)
+                                 [self.backupMasters removeObjectForKey:key];
                                if ([self.lastCleanType[info.channel] isEqualToString:type])
                                  [self.lastCleanType removeObjectForKey:info.channel];
                                return next();
