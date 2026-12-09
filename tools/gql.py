@@ -11,18 +11,31 @@ def names(data):
     return {m.group(1).decode() + ' ' + m.group(2).decode() for m in OPERATION.finditer(data)}
 
 
+def matching(data, i, open_, close):
+    """Index of the bracket closing the one at i, or -1 if it isn't closed within 200 KB."""
+    depth = 0
+    for j in range(i, min(len(data), i + 200000)):
+        if data[j] == open_: depth += 1
+        elif data[j] == close:
+            depth -= 1
+            if depth == 0: return j
+    return -1
+
+
 def docs(data):
+    """{'query Name': {text, ...}} for every complete GQL operation/fragment in the bytes."""
     out = {}
     for m in OPERATION.finditer(data):
-        i = data.find(b'{', m.start())
+        i = m.end()
+        while i < len(data) and data[i] in b' \t\r\n': i += 1
+        if i < len(data) and data[i] == 40:  # skip the variable list, whose defaults can hold { }
+            i = matching(data, i, 40, 41)
+            if i < 0: continue
+        # The selection set starts after directives or a fragment's "on Type", a short way on
+        i = data.find(b'{', i, i + 300)
         if i < 0: continue
-        depth = 0
-        for j in range(i, min(len(data), i + 200000)):
-            c = data[j]
-            if c == 123: depth += 1
-            elif c == 125:
-                depth -= 1
-                if depth == 0: break
+        j = matching(data, i, 123, 125)
+        if j < 0: continue  # unclosed: not a whole document
         out.setdefault(m.group(1).decode() + ' ' + m.group(2).decode(), set()).add(data[m.start():j + 1])
     return out
 

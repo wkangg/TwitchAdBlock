@@ -42,11 +42,11 @@ LEGACY = {'TWAppUpdatePrompt', '_TtC6Twitch23FollowingViewController -initWithTh
 OPTIONAL = [['headlinerManager', 'headlinerAdRenderer'],
             ['streamDisplayAdStateManager', 'streamDisplayAdPodStateManager', 'vastAdController']]
 # Optional of a type reference (<ref>, can't tell a class from a struct without resolving it) or of an ObjC
-# class (...C). Rejects stdlib values like SiSg (Int?) and existentials (_pSg).
-OPTIONAL_OBJECT = re.compile(r'^(<ref8?>|.*[^_]C)Sg$')
+# class (So<name>C). Rejects stdlib values like SiSg (Int?), existentials (_pSg) and C function pointers (XCSg).
+OPTIONAL_OBJECT = re.compile(r'^(<ref8?>|So\d+\w+C)Sg$')
 STRINGS = {
     'Twitch': [b'swift_unknownObjectWeakAssign', b'swift_unknownObjectWeakLoadStrong',
-               b'query PrefetchPlaybackAccessToken', b'FeedAd', b'feedItems'],
+               b'query PrefetchPlaybackAccessToken', b'on FeedAd {', b'feedItems('],  # the feed query's typename, field
     'Frameworks/TwitchGraphQLAPI.framework/TwitchGraphQLAPI': [b'query ChannelSkin(', b'channelSkin'],
     'main.jsbundle': [b'StreamAccessTokenQuery', b'VodAccessTokenQuery', b'ChannelSkins', b'TurboUpsellButton',
                       b'channelSkin'],
@@ -210,7 +210,7 @@ def main():
         else: fail('2. optional ivars', '%s: %s (setting it to nil may crash)' % (n, sorted(found.get(n, ['not found']))))
 
     # 3. Strings
-    data = {rel: (twitch.d if rel == 'Twitch' else app.read(rel)) for rel in set(STRINGS) | {'main.jsbundle'}}
+    data = {rel: machos[rel].d if rel in machos else app.read(rel) for rel in set(STRINGS) | {'main.jsbundle'}}
     for rel, needles in STRINGS.items():
         for s in needles:
             if s in data[rel]: ok('%s in %s' % (s.decode(), rel))
@@ -235,7 +235,7 @@ def main():
         return ids[-1] if ids else name
 
     ad = {PRIVATE_HASH.sub('', c) for c in classes if AD_NAME.search(short(c))}
-    gql_sources = [twitch.d, data['main.jsbundle'], machos['Frameworks/TwitchGraphQLAPI.framework/TwitchGraphQLAPI'].d]
+    gql_sources = [twitch.d, data['main.jsbundle'], data['Frameworks/TwitchGraphQLAPI.framework/TwitchGraphQLAPI']]
     ad |= {g for blob in gql_sources for g in gql_names(blob) if AD_NAME.search(g.split()[1])}
     for name in sorted(ad - known):
         fail('4. new ad code', '%s (review it, then add it to tools/known-ad-names.txt)' % name)
@@ -304,32 +304,47 @@ def main():
 
 
 def stale_check(dylib):
-    """The commit the dylib was built from (GIT_COMMIT, shown as "vX.Y.Z (<hash>)" in Settings), or
-    'ERROR <why>' when it's unknown or the tweak's sources changed since."""
+    """The commit the dylib was built from (GIT_COMMIT, shown in Settings as "TwitchAdBlock vX.Y.Z (<hash>)"),
+    or 'ERROR <why>' when it's unknown, was built from uncommitted changes, or the tweak's sources changed since."""
+    if dylib[:4] not in (b'\xcf\xfa\xed\xfe', b'\xca\xfe\xba\xbe'): return 'ERROR not a Mach-O dylib'
+    marker = re.search(rb'TwitchAdBlock v[^\x00()]* \(([0-9a-f]{7,40}|unknown)(-dirty)?\)', dylib)
+    if not marker: return 'ERROR no "TwitchAdBlock v… (<commit>)" build marker in it'
+    h = marker.group(1).decode()
+    if marker.group(2): return 'ERROR built from uncommitted changes on top of %s, so its source is unknown' % h
+    if h == 'unknown': return 'ERROR built without git, so its source is unknown'
     def git(*args):
-        return subprocess.run(['git', '-C', REPO] + list(args), capture_output=True, text=True)
-    for h in dict.fromkeys(m.decode() for m in re.findall(rb'\(([0-9a-f]{7,40})\)', dylib)):
-        if git('rev-parse', '--verify', '--quiet', h + '^{commit}').returncode: continue
-        changed = git('diff', '--name-only', h, '--', 'src', 'include', 'vendor', 'Makefile').stdout.split()
-        if changed: return 'ERROR built from %s, but these changed since: %s' % (h, ', '.join(changed))
-        return h
-    return 'ERROR no build commit of this repo found in it (built elsewhere, or git fetch needed)'
+        try: return subprocess.run(['git', '-C', REPO] + list(args), capture_output=True, text=True)
+        except OSError: sys.exit('ERROR: git isn\'t installed, so audit 6 can\'t compare the build commit')
+    if git('rev-parse', '--git-dir').returncode: return 'ERROR %s isn\'t a git checkout' % REPO
+    if git('rev-parse', '--verify', '--quiet', h + '^{commit}').returncode:
+        return 'ERROR built from %s, which this clone doesn\'t have (git fetch?)' % h
+    paths = ['src', 'include', 'vendor', 'Makefile']
+    diff = git('diff', '--name-only', h, '--', *paths)
+    # New files the Makefile's wildcards would build aren't in git diff until they're added
+    untracked = git('ls-files', '--others', '--exclude-standard', '--', *paths)
+    if diff.returncode or untracked.returncode: return 'ERROR git failed: ' + (diff.stderr or untracked.stderr).strip()
+    changed = diff.stdout.split() + untracked.stdout.split()
+    if changed: return 'ERROR built from %s, but these changed since: %s' % (h, ', '.join(changed))
+    return h
 
 
 def dylib_from_deb(path):
     """The TwitchAdBlock.dylib inside a .deb (an ar archive with data.tar.*)."""
     with open(path, 'rb') as f: d = f.read()
+    if not d.startswith(b'!<arch>\n'): sys.exit('ERROR: %s isn\'t a .deb (ar archive)' % path)
     o = 8
-    while o < len(d):
-        name, size = d[o:o + 16].decode().strip(), int(d[o + 48:o + 58])
-        if name.startswith('data.tar'):
-            with tarfile.open(fileobj=io.BytesIO(d[o + 60:o + 60 + size])) as t:
-                for m in t.getmembers():
-                    if m.isfile() and os.path.basename(m.name) == 'TwitchAdBlock.dylib':
-                        return t.extractfile(m).read()
-        o += 60 + size + (size & 1)
+    try:
+        while o + 60 <= len(d):
+            name, size = d[o:o + 16].decode().strip(), int(d[o + 48:o + 58])
+            if name.startswith('data.tar'):
+                with tarfile.open(fileobj=io.BytesIO(d[o + 60:o + 60 + size])) as t:
+                    for m in t.getmembers():
+                        if m.isfile() and os.path.basename(m.name) == 'TwitchAdBlock.dylib':
+                            return t.extractfile(m).read()
+            o += 60 + size + (size & 1)
+    except (ValueError, UnicodeDecodeError, tarfile.TarError) as e:
+        sys.exit('ERROR: %s is damaged: %s' % (path, e))
     sys.exit('ERROR: no TwitchAdBlock.dylib in ' + path)
-
 
 if __name__ == '__main__':
     main()

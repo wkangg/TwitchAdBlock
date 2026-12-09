@@ -34,8 +34,10 @@ and a summary (`-v` prints every check) and exits 1 if any audit fails:
    shift every build, so a code comparison would need a disassembler and still be noisy.
 6. **Built dylib.** In a patched IPA (`Frameworks/TwitchAdBlock.dylib`) or with `--dylib` (a `.dylib`
    or `.deb`): the dylib's build commit (`GIT_COMMIT`, shown in Settings as `vX.Y.Z (<hash>)`) has the
-   same `src/`, `include/`, `vendor/` and `Makefile` as this checkout, uncommitted changes included. A
-   build from a commit this clone doesn't have fails (fetch first). Without a dylib the summary says so.
+   same `src/`, `include/`, `vendor/` and `Makefile` as this checkout, uncommitted and untracked files
+   included. A build made from uncommitted changes is stamped `<hash>-dirty` and always fails, since its
+   source is unknown; so does one from a commit this clone doesn't have (fetch first). This compares
+   sources, so even a comment change makes older builds stale. Without a dylib the summary says so.
 
 When hooks change, update `MEMBERS`, `OPTIONAL` or `STRINGS` for anything the source parse can't see.
 
