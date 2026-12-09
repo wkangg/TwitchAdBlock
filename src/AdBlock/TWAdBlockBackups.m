@@ -13,15 +13,25 @@ static NSString *const kTokenQuery =
 
 // mobile_feed (the app's feed previews) first: in testing on 31.7 it was the only clean type during
 // prerolls, at full quality. Then Purple's order (F-09): the 720p types, then the 360p-only ones;
-// autoplay was usually clean during prerolls on the web (B-052).
+// autoplay was usually clean during prerolls on the web (B-052). From ryanbr's vaft (68.5.100,
+// 68.5.112), all full quality: site asked for as the iOS app ("site/ios", clean at 1080p60 when
+// site had the ad), and the website's channel home and creator dashboard players.
+// A type may name its platform after a slash; else platformForPlayerType picks it
 static NSArray<NSString *> *backupPlayerTypes(void) {
   return @[
-    @"mobile_feed", @"embed", @"popout", @"site", @"mobile_web", @"frontpage",
-    @"picture-by-picture", @"autoplay"
+    @"mobile_feed", @"embed", @"popout", @"site", @"site/ios", @"channel_home_live", @"dashboard",
+    @"mobile_web", @"frontpage", @"picture-by-picture", @"autoplay"
   ];
 }
 
+// The player type sent to Twitch, without a platform suffix
+static NSString *playerTypeName(NSString *playerType) {
+  return [playerType componentsSeparatedByString:@"/"].firstObject;
+}
+
 static NSString *platformForPlayerType(NSString *playerType) {
+  NSArray<NSString *> *parts = [playerType componentsSeparatedByString:@"/"];
+  if (parts.count > 1) return parts[1];
   if ([playerType isEqualToString:@"autoplay"]) return @"android";
   if ([playerType hasPrefix:@"mobile_"] && ![playerType isEqualToString:@"mobile_web"]) return @"ios";
   return @"web";
@@ -431,7 +441,7 @@ NSString *const TWAdBlockBackupRequestKey = @"TWAdBlockBackupRequest";
   request.HTTPBody = [NSJSONSerialization dataWithJSONObject:@{
     @"operationName" : @"PrefetchPlaybackAccessToken",
     @"query" : kTokenQuery,
-    @"variables" : @{@"login" : channel, @"playerType" : type, @"platform" : platformForPlayerType(type)}
+    @"variables" : @{@"login" : channel, @"playerType" : playerTypeName(type), @"platform" : platformForPlayerType(type)}
   }
                                                      options:0
                                                        error:nil];
@@ -457,7 +467,7 @@ NSString *const TWAdBlockBackupRequestKey = @"TWAdBlockBackupRequest";
         NSDictionary *replace = @{
           @"sig" : token[@"signature"],
           @"token" : token[@"value"],
-          @"player_type" : type,
+          @"player_type" : playerTypeName(type),
           @"platform" : platformForPlayerType(type),
           @"play_session_id" : [[NSUUID UUID].UUIDString stringByReplacingOccurrencesOfString:@"-"
                                                                                   withString:@""]
