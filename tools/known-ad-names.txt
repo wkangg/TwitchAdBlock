@@ -6,6 +6,8 @@
 # Handled by the tweak
 _TtC6Twitch27HeadlinerFollowingAdManager       # Following tab headliner, cleared via headlinerManager
 _TtC6Twitch16VASTAdController                  # cleared from TheaterAdController
+_TtC6Twitch19TheaterAdController               # its three ad managers are cleared (Tweak.x removeAdControllers)
+_TtC16TwitchGraphQLAPI16ChannelSkinQuery       # the native ChannelSkin query below
 query ChannelSkin                              # native, channelSkin nulled in the TKURLSessionClient filter
 query ChannelSkins                             # JS, channelSkin nulled in the RCTHTTPRequestHandler filter
 query TurboUpsellButton                        # JS, offers emptied (Hide Promotions)
@@ -104,3 +106,54 @@ query CreatorPromotionQuery
 query CreatorLedPromoStatus
 query TargetedPromotionOffer
 query ChatLineSubsOnlyUpsellUserSubscriptionProducts
+
+# Video ad players and overlays (client-side ads; stream ads are SSAI, handled in the playlists)
+_TtC6Twitch17StitchedAdSession
+_TtC6Twitch18AudioAdOverlayView
+_TtC6Twitch18VideoAdOverlayView
+_TtC6Twitch21TwitchRNVideoAdPlayer
+_TtC6Twitch23TwitchRNVideoAdProvider
+_TtC6Twitch22ACAnyAdSessionProvider
+_TtC6Twitch24TheaterAdFromWebsiteView
+_TtC6Twitch25TheaterAdFromAppStoreView
+_TtC6Twitch28TheaterAdSupportsChannelView
+TwitchAdStateModule
+NativeTwitchAdStateModuleSpecBase
+TwitchVideoAdView
+TwitchVideoAdViewManager
+_TtC16twitch_rn_player25TwitchVideoAdViewRegistry
+_TtC16twitch_rn_player31TwitchVideoAdGeneratedEventView
+_TtC16twitch_rn_player34TwitchAdStateGeneratedEventEmitter
+
+# Discovery feed ad cells (FeedAd nodes are dropped, so these get nothing to show)
+_TtC6Twitch16EvolveFeedAdCell
+_TtC6Twitch23EvolveFeedAdOverlayView
+_TtC6Twitch24EvolveFeedAdMetadataView
+_TtC6Twitch33DiscoveryFeedAdViewabilitySession
+
+# Ad events, identity and settings GQL
+mutation RecordAdEvent
+mutation ClientSideAdEventHandling_RecordAdEvent
+mutation ConnectAdIdentity
+mutation UpdateAdSettings
+query ShouldDeclineAd
+fragment UserAdPropertiesFragment
+
+# Not ads for the viewer: streamer actions (run an ad), ad polls, the sub "ad-free" perk
+mutation StartAd
+mutation ModViewQuickActionsStartAd
+mutation VoteInAdPoll
+_TtC6Twitch30SubscriptionBenefitsAdFreeView
+
+# Apollo classes generated for the GQL operations above (TwitchGraphQLAPI.framework)
+_TtC16TwitchGraphQLAPI15AdIdentityQuery
+_TtC16TwitchGraphQLAPI15AdSettingsQuery
+_TtC16TwitchGraphQLAPI15StartAdMutation
+_TtC16TwitchGraphQLAPI17AdPropertiesQuery
+_TtC16TwitchGraphQLAPI20ShouldDeclineAdQuery
+_TtC16TwitchGraphQLAPI20VoteInAdPollMutation
+_TtC16TwitchGraphQLAPI21CreatorPromotionQuery
+_TtC16TwitchGraphQLAPI21RecordAdEventMutation
+_TtC16TwitchGraphQLAPI24UpdateAdSettingsMutation
+_TtC16TwitchGraphQLAPI25ConnectAdIdentityMutation
+_TtC16TwitchGraphQLAPI33ChannelSharedPromotionOptOutQuery

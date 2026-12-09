@@ -2,7 +2,8 @@
 # Compares every GQL operation/fragment (cut at its matching brace). With names, only those, and prints the text.
 import re, sys
 
-OPERATION = re.compile(rb'(query|mutation|subscription|fragment) ([A-Za-z0-9_]+)[ ({]')
+# Any whitespace between the keyword and the name; the name is followed by ( or { (operations) or "on" (fragments)
+OPERATION = re.compile(rb'(query|mutation|subscription|fragment)\s+([A-Za-z_][A-Za-z0-9_]*)(?=\s*[({]|\s+on\s)')
 
 
 def names(data):

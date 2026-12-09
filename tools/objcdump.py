@@ -7,7 +7,9 @@ def u64(b, o): return struct.unpack_from('<Q', b, o)[0]
 class MachO:
     def __init__(self, path):
         """path: a file path, or the binary's bytes."""
-        d = path if isinstance(path, (bytes, bytearray)) else open(path, 'rb').read()
+        if isinstance(path, (bytes, bytearray)): d = path
+        else:
+            with open(path, 'rb') as f: d = f.read()
         magic = struct.unpack_from('>I', d, 0)[0]
         if magic == 0xCAFEBABE:
             n = struct.unpack_from('>I', d, 4)[0]
@@ -51,8 +53,8 @@ class MachO:
         for i in range(count):
             if fmt == 1:
                 v = u32(d, off + imports_off + i * 4); name_off = v >> 9
-            elif fmt == 2:
-                v = u64(d, off + imports_off + i * 8); name_off = v >> 32
+            elif fmt == 2:  # DYLD_CHAINED_IMPORT_ADDEND: name offset in the first word, then a 32-bit addend
+                v = u32(d, off + imports_off + i * 8); name_off = v >> 9
             else:
                 v = u64(d, off + imports_off + i * 16); name_off = u32(d, off + imports_off + i * 16 + 4)
             s = off + symbols_off + name_off
@@ -121,7 +123,6 @@ class MachO:
         data &= ~7
         o = self.off(data)
         if o is None: return None
-        if u32(self.d, o) & (1 << 31) == 0 and False: pass
         return {'name': self.cstr(self.ptr(data + 24)), 'methods': self.methods(self.ptr(data + 32)),
                 'ivars': self.ivars(self.ptr(data + 48))}
 

@@ -14,6 +14,30 @@
  "fragment TargetedPromotionOfferFields": [
   "fragment TargetedPromotionOfferFields on Offer {\n    id\n    tplr\n    platform\n    eligibility {\n      benefitsStartAt\n      isEligible\n      promotionInstance {\n        id\n      }\n    }\n    tagBindings {\n      key\n      value\n    }\n    giftType\n    listing {\n      chargeModel {\n        internal {\n          previewPrice {\n            id\n            currency\n            exponent\n            isTaxInclusive\n            productPricing {\n              __typename\n              ... on FixedPricing {\n                price\n                tax\n                total\n                discount {\n                  price\n                  tax\n                  total\n                }\n              }\n              ... on RangedPricing {\n                minimum\n                maximum\n                presetAmounts {\n                  amountList\n                  defaultAmount\n                }\n              }\n            }\n          }\n          plan {\n            interval {\n              duration\n              unit\n            }\n            renewalPolicy\n          }\n        }\n      }\n    }\n    promotion {\n      id\n      name\n      promoDisplay {\n        discountPercent\n        discountType\n      }\n      eligibilityFilters {\n        value\n      }\n      priority\n      promoType\n      endAt\n    }\n    quantity {\n      min\n      max\n    }\n  }"
  ],
+ "fragment UserAdPropertiesFragment": [
+  "fragment UserAdPropertiesFragment on User { __typename prerollFreeTimeSeconds adProperties { __typename disablePrerollsAbility { __typename hasDisablePrerollsAbilityAccess hasDisablePrerollsAbilityEnabled } } }"
+ ],
+ "mutation ClientSideAdEventHandling_RecordAdEvent": [
+  "mutation ClientSideAdEventHandling_RecordAdEvent(\n    $input: RecordAdEventInput!\n  ) {\n    recordAdEvent(input: $input) {\n      error {\n        code\n      }\n    }\n  }"
+ ],
+ "mutation ConnectAdIdentity": [
+  "mutation ConnectAdIdentity($input: ConnectAdIdentityInput!) { connectAdIdentity(input: $input) { __typename identityURL } }"
+ ],
+ "mutation ModViewQuickActionsStartAd": [
+  "mutation ModViewQuickActionsStartAd($input: StartAdInput!) {\n    startAd(input: $input) {\n      adSession {\n        id\n        lengthSeconds\n      }\n      error {\n        code\n        retryAfterSeconds\n      }\n    }\n  }"
+ ],
+ "mutation RecordAdEvent": [
+  "mutation RecordAdEvent($input: RecordAdEventInput!) { recordAdEvent(input: $input) { __typename error { __typename code } } }"
+ ],
+ "mutation StartAd": [
+  "mutation StartAd($input: StartAdInput!) { startAd(input: $input) { __typename adSession { __typename id } error { __typename code } } }"
+ ],
+ "mutation UpdateAdSettings": [
+  "mutation UpdateAdSettings($input: UpdateAdPropertiesInput!) { updateAdProperties(input: $input) { __typename targetUser { __typename ...AdSettingsFragment } } }"
+ ],
+ "mutation VoteInAdPoll": [
+  "mutation VoteInAdPoll($input: VoteInAdPollInput!) { voteInAdPoll(input: $input) { __typename error { __typename code } } }"
+ ],
  "query AdIdentity": [
   "query AdIdentity($adIdentityInput: AdIdentityInput) { adIdentity(adIdentityInput: $adIdentityInput) { __typename advertiserName payerName } }"
  ],
@@ -40,6 +64,9 @@
  ],
  "query CreatorPromotionQuery": [
   "query CreatorPromotionQuery($channelID: ID!) { user(id: $channelID) { __typename channel { __typename creatorPromotion { __typename currentActivation { __typename endsAt } } } } }"
+ ],
+ "query ShouldDeclineAd": [
+  "query ShouldDeclineAd($context: AdRequestContext!) { adContext(context: $context) { __typename radToken id declineState { __typename shouldDecline reason } } }"
  ],
  "query TargetedPromotionOffer": [
   "query TargetedPromotionOffer($channelID: ID, $platform: OfferPlatform!) {\n    user(id: $channelID) {\n      id\n      displayName\n      subscriptionProducts {\n        id\n        tier\n        offers(platform: $platform) {\n          # Selected here as well as in the fragment: the gql lint rule that\n          # requires an id wherever one is available does not resolve\n          # same-document fragment spreads, and satisfying it in the code beats\n          # banking a suppression.\n          id\n          ...TargetedPromotionOfferFields\n        }\n      }\n    }\n  }"

@@ -9,19 +9,22 @@ python -I tools/check.py TwitchAdBlock_32.4-0.5.0.ipa                        # a
 python -I tools/check.py tv.twitch-32.4.ipa --dylib com.level3tjg.twitchadblock_0.5.0_iphoneos-arm64.deb
 ```
 
-`check.py` takes an `.ipa`, a `Payload/Twitch.app` or a folder holding `Payload/`. It prints problems
+`check.py` takes an `.ipa`, a `Payload/Twitch.app`, `Payload/` or a folder holding it. It prints problems
 and a summary (`-v` prints every check) and exits 1 if any audit fails:
 
 1. **Hook targets.** Every `%hook` class and its hooked methods, and every `objc_getClass` /
    `NSClassFromString` class, read from `src/`, plus the ivars and called methods in `MEMBERS`, exist in
-   the app. Superclasses are followed. A hook on a method the class only inherits from UIKit shows up as
-   not found (`chain ends at UIViewController`); check that case by hand. `LEGACY` lists 31.x hooks that
-   are expected to be missing. If `src/` reads a new ivar with `class_getInstanceVariable`, the check
-   asks for it to be added to `MEMBERS`.
-2. **Optional ivars.** The ivars the tweak sets to nil are still `Optional` in Swift (`OPTIONAL`).
+   the app. Superclasses and categories (Swift `@objc` extensions) are followed. A hook on a method the
+   class only inherits from UIKit shows up as not found (`chain ends at UIViewController`); check that
+   case by hand. `LEGACY` lists 31.x hooks that are expected to be missing. If `src/` reads an ivar with a
+   literal `class_getInstanceVariable(…, "name")` that `MEMBERS` doesn't list, the check asks for it. Ivars
+   read through arrays (most of `Tweak.x`'s) aren't seen: keep `MEMBERS` and `OPTIONAL` in sync by hand.
+2. **Optional ivars.** The ivars the tweak sets to nil are still Swift `Optional`s of an object type
+   (`OPTIONAL`), so writing nil there is safe. A type reference can't be told apart from a struct without
+   resolving it, so `<ref>Sg` passes either way.
 3. **Strings.** The GQL operations, JSON keys and Swift runtime imports the tweak matches (`STRINGS`).
-4. **New ad code.** Every ObjC/Swift class and GQL operation whose name looks ad-related (`AD_NAME`) is
-   listed in `known-ad-names.txt`. A new one fails until someone looks at what it does and adds it
+4. **New ad code.** Every ObjC/Swift class (main binary, every `Twitch*` framework, React, IVS, Apollo) and
+   GQL operation whose name looks ad-related (`AD_NAME`) is listed in `known-ad-names.txt`. A new one fails until someone looks at what it does and adds it
    (then, for a query, run `--update` to store its text).
    Names listed there but gone from the build are printed, not failed.
 5. **Changed ad queries.** Each known GQL operation's full text matches `known-ad-queries.json`.
@@ -30,8 +33,9 @@ and a summary (`-v` prints every check) and exits 1 if any audit fails:
    their ObjC-visible methods are mostly thin wrappers around stripped Swift functions, and code bytes
    shift every build, so a code comparison would need a disassembler and still be noisy.
 6. **Built dylib.** In a patched IPA (`Frameworks/TwitchAdBlock.dylib`) or with `--dylib` (a `.dylib`
-   or `.deb`): every hooked class and selector, looked-up class and ivar name in `src/` appears in the
-   binary, so a stale build is caught. `Sideloaded.x` is required only in a patched IPA.
+   or `.deb`): the dylib's build commit (`GIT_COMMIT`, shown in Settings as `vX.Y.Z (<hash>)`) has the
+   same `src/`, `include/`, `vendor/` and `Makefile` as this checkout, uncommitted changes included. A
+   build from a commit this clone doesn't have fails (fetch first). Without a dylib the summary says so.
 
 When hooks change, update `MEMBERS`, `OPTIONAL` or `STRINGS` for anything the source parse can't see.
 
