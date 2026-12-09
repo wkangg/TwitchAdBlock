@@ -1,5 +1,6 @@
 #import "TWAdBlockSettingsViewController.h"
 #import "TWAdBlockLogViewController.h"
+#import "Log/TWAdBlockLog.h"
 
 extern NSBundle *tweakBundle;
 extern NSUserDefaults *tweakDefaults;
@@ -56,8 +57,8 @@ static NSString *const kSignedOutBackupsKey = @"TWAdBlockSignedOutBackups";
   if (section == 0)
     return [LOC(@"settings.adblock.footer", @"Choose whether or not you want to block ads")
         stringByAppendingString:@"\n\nSigned-out backup streams (experimental): during an ad, request the "
-                                @"replacement stream as a signed-out viewer. Backups requested "
-                                @"with your account usually carry the same ad."];
+                                @"replacement stream as a signed-out viewer. On the web, backups "
+                                @"requested with the account often carried the same ad."];
   if (section == 1)
     return LOC(@"settings.hidepromotions.footer",
                @"Hides sponsor banners under the player and the \"Try Ad-Free\" Turbo button");
@@ -73,5 +74,7 @@ static NSString *const kSignedOutBackupsKey = @"TWAdBlockSignedOutBackups";
 - (void)switchToggled:(UISwitch *)sender {
   [tweakDefaults setBool:sender.isOn forKey:sender.accessibilityIdentifier];
   [tweakDefaults synchronize];
+  // So a log shows which mode the backups after it ran in
+  TWAdBlockLog(@"SETTING %@ %@", sender.accessibilityIdentifier, sender.isOn ? @"on" : @"off");
 }
 @end
