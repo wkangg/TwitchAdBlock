@@ -84,7 +84,7 @@ def parse_source():
     hooks, lookups, ivars, sideload = {}, set(), set(), set()
     for path in glob.glob(os.path.join(REPO, 'src', '**', '*.*'), recursive=True):
         if not path.endswith(('.x', '.xm', '.m', '.mm')): continue
-        text = io.open(path, encoding='utf-8', errors='replace').read()
+        with io.open(path, encoding='utf-8', errors='replace') as f: text = f.read()
         text = re.sub(r'//[^\n]*', '', text)
         for cls, body in re.findall(r'%hook\s+(\w+)(.*?)%end', text, re.S):
             sels = hooks.setdefault(cls, [])
@@ -194,9 +194,10 @@ def main():
 
     # 4. New ad code
     known = set()
-    for line in io.open(os.path.join(TOOLS, 'known-ad-names.txt'), encoding='utf-8'):
-        line = line.split('#')[0].strip()
-        if line: known.add(line)
+    with io.open(os.path.join(TOOLS, 'known-ad-names.txt'), encoding='utf-8') as f:
+        for line in f:
+            line = line.split('#')[0].strip()
+            if line: known.add(line)
 
     def short(name):  # last identifier of a mangled Swift class name
         if not name.startswith('_Tt'): return name
