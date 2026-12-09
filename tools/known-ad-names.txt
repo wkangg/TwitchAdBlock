@@ -1,0 +1,106 @@
+# Ad-related ObjC/Swift class names and GQL operations that have been reviewed. check.py fails when a
+# build has a matching name that isn't listed here: look at what it does, then add it (with a note if
+# the tweak handles it). Names are compared with file-private hashes (P33_<hex>) removed.
+# Baseline: Twitch 32.4.
+
+# Handled by the tweak
+_TtC6Twitch27HeadlinerFollowingAdManager       # Following tab headliner, cleared via headlinerManager
+_TtC6Twitch16VASTAdController                  # cleared from TheaterAdController
+query ChannelSkin                              # native, channelSkin nulled in the TKURLSessionClient filter
+query ChannelSkins                             # JS, channelSkin nulled in the RCTHTTPRequestHandler filter
+query TurboUpsellButton                        # JS, offers emptied (Hide Promotions)
+
+# Stream display ads (TheaterAdController's state managers are cleared; these feed them)
+_TtC6Twitch28StreamDisplayAdTimerProvider
+_TtC6Twitch29StreamDisplayAdUIInfoProvider
+_TtC6Twitch30AnyStreamDisplayUIInfoProvider
+_TtC6Twitch34StreamDisplayAdEligibilityProvider
+_TtC6Twitch35BrowseDisplayAdStateManagerProvider
+
+# Client-side ad plumbing (VAST, display ads, ad sessions). Stream ads are SSAI and handled in the
+# playlists; these haven't needed hooks
+_TtC6Twitch10AdsManager
+_TtC6Twitch10VASTParser
+_TtC6Twitch11AdAnalytics
+_TtC6Twitch11AdsIdentity
+_TtC6Twitch12AdController
+_TtC6Twitch12AdParameters
+_TtC6Twitch13ACAdAnalytics
+_TtC6Twitch13AdViewability
+_TtC6Twitch13VASTUnwrapper
+_TtC6Twitch14VASTAdExecutor
+_TtC6Twitch14VASTAdProvider
+_TtC6Twitch14VASTDownloader
+_TtC6Twitch15ACDisplayAdView
+_TtC6Twitch15ACVASTProcessor
+_TtC6Twitch18ACAdEdgeDownloader
+_TtC6Twitch18VASTPlayerObserver
+_TtC6Twitch19ACAdSessionProvider
+_TtC6Twitch19ACDisplayAdRenderer
+_TtC6Twitch19AdSessionController
+_TtC6Twitch20ACDSAAdInfoPresenter
+_TtC6Twitch20ACDisplayAdRequester
+_TtC6Twitch20InsertedMidrollTimer
+_TtC6Twitch21ACAdMetadataRequester
+_TtC6Twitch21AdEligibilityExecutor
+_TtC6Twitch21AdGradientOverlayView
+_TtC6Twitch23ACAdOpportunityProvider
+_TtC6Twitch23ACDisplayAdViewProvider
+_TtC6Twitch24ACVASTAdExecutorProvider
+_TtC6Twitch25AdRequestMetadataProvider
+_TtC6Twitch26ACAnyDisplayAdViewProvider
+_TtC6Twitch26AdCountdownButtonViewModel
+_TtC6Twitch28ACDisplayAdMetadataRequester
+_TtC6Twitch28AdEligibilityServerRequester
+_TtC6Twitch30HeadlinerAdEligibilityProvider
+_TtC6Twitch31VODMidrollAdvertisementMetadata
+_TtC6Twitch32LiveMidrollAdvertisementMetadata
+_TtC6Twitch33VASTAdExecutorSpadeEventSpamGuard
+_TtC6Twitch49ACAdPodCountdownAccessibilityNotificationProvider
+query AdIdentity
+query AdProperties
+query AdSettings
+fragment AdSettingsFragment
+
+# Discovery feed ads (FeedAd nodes are dropped from feedItems, so these get nothing to show)
+_TtC6Twitch33DiscoveryFeedVASTAdViewController
+_TtC6Twitch36DiscoveryFeedDisplayAdViewController
+
+# Channel skin UI (fed by the ChannelSkin(s) queries above)
+_TtC6Twitch16ChannelSkinsView
+_TtC6Twitch21ChannelSkinsAnalytics
+_TtC6Twitch22ChannelSkinsDataSource
+_TtC6Twitch23ChannelSkinsV2ViewModel
+fragment ChannelSkinImageAssetFragment
+
+# Player SDKs (IVS ad metadata types, Branch SKAdNetwork attribution)
+IVSAdBreak
+IVSAdBreakMetadata
+IVSAdCreative
+IVSAdCreativeMetadata
+IVSAdTimeUpdate
+BNCSKAdNetwork
+
+# Not ads: Twitch's own upsells, creator promotions, the headliner cell UI
+_TtC6Twitch17GifUpsellCheckout
+_TtC6Twitch20RecapPromoBannerView
+_TtC6Twitch22TheaterPromoBannerView
+_TtC6Twitch23TargetedPromoDataSource
+_TtC6Twitch23TurboUpsellMetadataView
+_TtC6Twitch24TurboUpsellTableViewCell
+_TtC6Twitch25TurboUpsellViewController
+_TtC6Twitch26TurboUpsellTableHeaderView
+_TtC6Twitch27HeadlinerCollectionViewCell
+_TtC6Twitch28AddEmailUpsellViewController
+_TtC6Twitch29PromotionChatCalloutViewModel
+_TtC6Twitch35TurboAppStartUpsellFrequencyManager
+_TtC6Twitch42PromotionChatCalloutExpandedViewController
+_TtC6Twitch22TurboUpsellExpandState
+fragment CreatorPromotionActivationFragment
+fragment CreatorLedPromoActivationFields
+fragment TargetedPromotionOfferFields
+query ChannelSharedPromotionOptOut
+query CreatorPromotionQuery
+query CreatorLedPromoStatus
+query TargetedPromotionOffer
+query ChatLineSubsOnlyUpsellUserSubscriptionProducts

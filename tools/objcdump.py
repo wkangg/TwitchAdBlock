@@ -6,7 +6,8 @@ def u64(b, o): return struct.unpack_from('<Q', b, o)[0]
 
 class MachO:
     def __init__(self, path):
-        d = open(path, 'rb').read()
+        """path: a file path, or the binary's bytes."""
+        d = path if isinstance(path, (bytes, bytearray)) else open(path, 'rb').read()
         magic = struct.unpack_from('>I', d, 0)[0]
         if magic == 0xCAFEBABE:
             n = struct.unpack_from('>I', d, 4)[0]

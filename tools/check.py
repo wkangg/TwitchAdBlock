@@ -1,111 +1,267 @@
-# Checks a decrypted, unzipped Twitch build for everything the tweak looks up at runtime.
-#   python -I tools/check.py <path to Payload/Twitch.app>
-# Exits 1 if anything current is missing. "legacy" lines are hooks kept for older versions (MISS is expected there).
-import glob, os, plistlib, sys
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+#!/usr/bin/env python3
+"""Checks a decrypted Twitch build against TwitchAdBlock.
+
+    python -I tools/check.py <Twitch .ipa | Payload/Twitch.app | folder with Payload/> [--dylib PATH] [-v]
+
+Audits (exit 1 if any fails):
+  1. Hook targets: every class and method hooked in src/ (%hook blocks, objc_getClass, NSClassFromString),
+     plus the ivars and methods listed in MEMBERS below, exist in the app (superclasses followed).
+  2. Optional ivars: the ivars the tweak sets to nil are still Optional in Swift.
+  3. Strings: the GQL operations, JSON keys and Swift runtime imports the tweak matches are still there.
+  4. New ad code: no ad-related class or GQL operation that isn't in tools/known-ad-names.txt.
+  5. Built dylib: when the input is a patched IPA with TwitchAdBlock.dylib (or --dylib is given, a .dylib
+     or .deb), it contains every hook target and ivar from the current source, so it isn't a stale build.
+"""
+import argparse, glob, io, os, plistlib, re, sys, tarfile, time, zipfile
+TOOLS = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, TOOLS)
 from objcdump import MachO
 from fields import records
+from gql import names as gql_names
 
-app = sys.argv[1]
-images = {'Twitch': 'Twitch'}
-for fw in ('TwitchKit', 'React', 'AmazonIVSPlayer'):
-    images[fw] = os.path.join('Frameworks', fw + '.framework', fw)
-# TKURLSessionClient's delegate methods are on its superclass in Apollo (the framework name has a build hash)
-for path in glob.glob(os.path.join(app, 'Frameworks', 'Apollo_*_PackageProduct.framework')):
-    name = os.path.basename(path)[:-len('.framework')]
-    images['Apollo'] = os.path.join('Frameworks', name + '.framework', name)
+REPO = os.path.dirname(TOOLS)
 
-classes, machos = {}, {}
-for name, rel in images.items():
-    machos[name] = MachO(os.path.join(app, rel))
-    for c in machos[name].classes()[0]:
-        if c.get('name'): classes[c['name']] = c
-
-# Class -> members it hooks or reads: '-sel', '+sel', '.ivar'. Keep in sync with src/.
-DEPS = {
-    '_TtC9TwitchKit18TKURLSessionClient': ['-URLSession:dataTask:didReceiveData:'],
-    'RCTHTTPRequestHandler': ['-URLSession:dataTask:didReceiveData:', '-URLSession:task:didCompleteWithError:'],
-    'IVSPlayerURLSessionDelegate': [],
-    '_TtC6Twitch23FollowingViewController': ['-viewDidLoad', '.headlinerManager', '.headlinerAdRenderer'],
-    '_TtC6Twitch29AppUpdatePromptViewController': [],
+# Members the tweak reads or calls that aren't hooked methods, so the source parse can't find them.
+# '-sel', '+sel', '.ivar'. Keep in sync with src/.
+MEMBERS = {
+    '_TtC6Twitch23FollowingViewController': ['.headlinerManager', '.headlinerAdRenderer'],
     '_TtC6Twitch19TheaterAdController': ['.streamDisplayAdStateManager', '.streamDisplayAdPodStateManager',
                                          '.vastAdController'],
     '_TtC6Twitch15PlaybackSession': ['.theaterAdController'],
     '_TtC6Twitch21TheaterViewController': ['.theaterAdController'],
-    '_TtC6Twitch25AccountMenuViewController': ['-numberOfSectionsInTableView:', '-tableView:numberOfRowsInSection:',
-        '-tableView:cellForRowAtIndexPath:', '-tableView:willDisplayCell:forRowAtIndexPath:',
-        '-tableView:didSelectRowAtIndexPath:'],
     '_TtC6Twitch34ConfigurableAccessoryTableViewCell': ['-initWithStyle:reuseIdentifier:', '-configureWithTitle:',
-        '.useDefaultBackgroundColor', '.customImageView'],
+                                                        '.useDefaultBackgroundColor', '.customImageView'],
 }
-LEGACY = {  # 31.x only
-    'TWAppUpdatePrompt': ['+startMonitoringSavantSettingsToShowPromptIfNeeded'],
-    '_TtC6Twitch23FollowingViewController': ['-initWithThemeManager:urlController:'],
-}
-# Ivars the tweak sets to nil: must stay Optional (mangled type ends in Sg). Grouped by the type that
-# holds them, since other types reuse some of the names.
+# Hooks kept for 31.x: missing from 32.0 on, so a MISS doesn't fail
+LEGACY = {'TWAppUpdatePrompt', '_TtC6Twitch23FollowingViewController -initWithThemeManager:urlController:'}
+# Ivars the tweak sets to nil: must stay Optional (mangled type ends in Sg). Grouped by the type that holds
+# them, since other types reuse some of the names.
 OPTIONAL = [['headlinerManager', 'headlinerAdRenderer'],
             ['streamDisplayAdStateManager', 'streamDisplayAdPodStateManager', 'vastAdController']]
+STRINGS = {
+    'Twitch': [b'swift_unknownObjectWeakAssign', b'swift_unknownObjectWeakLoadStrong',
+               b'query PrefetchPlaybackAccessToken', b'FeedAd', b'feedItems'],
+    'Frameworks/TwitchGraphQLAPI.framework/TwitchGraphQLAPI': [b'query ChannelSkin(', b'channelSkin'],
+    'main.jsbundle': [b'StreamAccessTokenQuery', b'VodAccessTokenQuery', b'ChannelSkins', b'TurboUpsellButton',
+                      b'channelSkin'],
+}
+AD_NAME = re.compile(r'(?<![a-z])Ads?(?=[A-Z_]|$)|Advert|Headliner|Sponsor|Upsell|Promo(?!te)|Commercial|VAST|'
+                     r'Preroll|Midroll|StreamDisplay|DisplayAd|ChannelSkin')
+PRIVATE_HASH = re.compile(r'P33_[0-9A-F]{32}')
 
 
-def superclass(name):
-    s = classes[name].get('super') or ''
-    if s.startswith('_$s') and s.endswith('CN'): s = '_TtC' + s[3:-2]  # Swift class in another image
-    return s.replace('_OBJC_CLASS_$_', '')
+class App:
+    """Files of Twitch.app, from an .ipa or a folder."""
+    def __init__(self, path):
+        self.zip = None
+        if zipfile.is_zipfile(path):
+            self.zip = zipfile.ZipFile(path)
+            self.files = self.zip.namelist()
+            info = next((n for n in self.files if re.fullmatch(r'Payload/[^/]+\.app/Info\.plist', n)), None)
+            if not info: sys.exit('ERROR: no Payload/*.app in ' + path)
+            self.root = info[:-len('Info.plist')]
+        else:
+            apps = [path] if path.endswith('.app') else glob.glob(os.path.join(path, 'Payload', '*.app'))
+            if not apps: sys.exit('ERROR: no .app at ' + path)
+            self.root = apps[0]
+            self.files = [os.path.relpath(os.path.join(d, f), self.root).replace(os.sep, '/')
+                          for d, _, fs in os.walk(self.root) for f in fs]
+
+    def rel(self, name):  # path relative to the .app
+        return name[len(self.root):] if self.zip else name
+
+    def list(self):
+        return [self.rel(n) for n in self.files if not self.zip or n.startswith(self.root)]
+
+    def read(self, rel):
+        if self.zip: return self.zip.read(self.root + rel)
+        with open(os.path.join(self.root, rel), 'rb') as f: return f.read()
 
 
-def lookup(cls, member):
-    key = {'-': 'methods', '+': 'classMethods', '.': 'ivars'}[member[0]]
-    while cls in classes:
-        if member[1:] in classes[cls][key]: return 'OK'
-        cls = superclass(cls)
-    # Not found, but the chain left the checked images (UIKit etc.), so it may be inherited from there
-    return 'OUT (not found up to %s)' % cls if cls and cls not in ('NSObject', '_TtCs12_SwiftObject') else 'MISS'
+def parse_source():
+    """(hooked {class: [selectors]}, looked-up classes, literal ivar names, sideload-only strings) from src/.
+    Sideloaded.x is only built into patched IPAs, not the .deb."""
+    hooks, lookups, ivars, sideload = {}, set(), set(), set()
+    for path in glob.glob(os.path.join(REPO, 'src', '**', '*.*'), recursive=True):
+        if not path.endswith(('.x', '.xm', '.m', '.mm')): continue
+        text = io.open(path, encoding='utf-8', errors='replace').read()
+        text = re.sub(r'//[^\n]*', '', text)
+        for cls, body in re.findall(r'%hook\s+(\w+)(.*?)%end', text, re.S):
+            sels = hooks.setdefault(cls, [])
+            before = len(sels)
+            for new, kind, sig in re.findall(r'(%new[^\n]*\s*)?^\s*([-+])\s*\([^)]*\)\s*([^{;]*)\{', body, re.M):
+                if new: continue
+                while True:  # drop argument types, which can nest: (void (^)(void))
+                    stripped = re.sub(r'\([^()]*\)', ' ', sig)
+                    if stripped == sig: break
+                    sig = stripped
+                labels = re.findall(r'(\w+)\s*:', sig)
+                sels.append(kind + (''.join(l + ':' for l in labels) if labels else sig.split()[0]))
+            if os.path.basename(path) == 'Sideloaded.x':
+                sideload |= {cls} | {s[1:] for s in sels[before:]}
+        lookups |= set(re.findall(r'(?:objc_getClass|NSClassFromString)\(@?"(\w+)"\)', text))
+        lookups |= set(re.findall(r'%c\((\w+)\)', text))
+        ivars |= set(re.findall(r'class_getInstanceVariable\([^,]+,\s*"(\w+)"\)', text))
+    return hooks, lookups, ivars, sideload
 
 
-failed = False
-def report(deps, legacy):
-    global failed
-    for cls, members in deps.items():
-        status = 'OK' if cls in classes else 'MISS'
-        failed |= status == 'MISS' and not legacy
-        print('%-4s %s%s' % (status[:4], cls, '  (legacy)' if legacy else ''))
-        if cls not in classes: continue
-        for m in members:
-            s = lookup(cls, m)
-            failed |= s != 'OK' and not legacy
-            print('  %s %s%s' % (s, m, '  (legacy)' if legacy else ''))
+def main():
+    ap = argparse.ArgumentParser(description='Check a Twitch build against TwitchAdBlock')
+    ap.add_argument('app', help='decrypted Twitch .ipa (patched or not), Payload/Twitch.app, or a folder with Payload/')
+    ap.add_argument('--dylib', help='a built TwitchAdBlock.dylib or .deb to check against the source')
+    ap.add_argument('-v', '--verbose', action='store_true', help='print every check, not only problems')
+    args = ap.parse_args()
+    t0 = time.monotonic()
+    app = App(args.app)
+    files = app.list()
+    failures = {}
+    def fail(audit, msg): failures.setdefault(audit, []).append(msg)
+    def ok(msg):
+        if args.verbose: print('  OK  ', msg)
 
-report(DEPS, False)
-report(LEGACY, True)
+    # Images: the main binary and the frameworks the hooked classes live in
+    images = {'Twitch': 'Twitch'}
+    for fw in ('TwitchKit', 'React', 'AmazonIVSPlayer'):
+        images[fw] = 'Frameworks/%s.framework/%s' % (fw, fw)
+    for f in files:  # TKURLSessionClient's delegate methods are on its superclass in Apollo (name has a build hash)
+        m = re.fullmatch(r'Frameworks/(Apollo_\w+_PackageProduct)\.framework/\1', f)
+        if m: images['Apollo'] = f
+    classes, machos = {}, {}
+    for name, rel in images.items():
+        machos[name] = MachO(app.read(rel))
+        if machos[name].cryptid: sys.exit('ERROR: %s is encrypted (cryptid %d); use a decrypted IPA' % (rel, machos[name].cryptid))
+        for c in machos[name].classes()[0]:
+            if c.get('name'): classes[c['name']] = c
+    version = plistlib.loads(app.read('Info.plist')).get('CFBundleShortVersionString')
+    ivs = plistlib.loads(app.read('Frameworks/AmazonIVSPlayer.framework/Info.plist')).get('CFBundleShortVersionString')
+    print('Twitch %s, IVS %s, %d classes' % (version, ivs, len(classes)))
 
-print('\n== Optional ivars')
-found = {}
-for fields in records(machos['Twitch']):
-    names = {n for n, _ in fields}
-    for group in OPTIONAL:
-        if set(group) <= names:
-            for n, t in fields:
-                if n in group: found.setdefault(n, set()).add(t)
-for n in sum(OPTIONAL, []):
-    ok = bool(found.get(n)) and all(t.endswith('Sg') for t in found[n])
-    failed |= not ok
-    print('%-4s %s %s' % ('OK' if ok else 'BAD', n, sorted(found.get(n, ['(not found)']))))
+    # 1. Hook targets
+    hooks, lookups, src_ivars, sideload = parse_source()
+    targets = {}
+    for cls, sels in hooks.items(): targets.setdefault(cls, set()).update(sels)
+    for cls in lookups: targets.setdefault(cls, set())
+    for cls, members in MEMBERS.items(): targets.setdefault(cls, set()).update(members)
+    listed_ivars = {m[1:] for ms in MEMBERS.values() for m in ms if m[0] == '.'}
+    for ivar in sorted(src_ivars - listed_ivars):
+        fail('1. hook targets', 'src reads ivar %r, which MEMBERS in tools/check.py doesn\'t list (add it with its class)' % ivar)
 
-print('\n== Strings')
-twitch = machos['Twitch'].d
-bundle = open(os.path.join(app, 'main.jsbundle'), 'rb').read()
-for where, data, needles in [
-        ('Twitch', twitch, [b'swift_unknownObjectWeakAssign', b'swift_unknownObjectWeakLoadStrong',
-                            b'query PrefetchPlaybackAccessToken', b'FeedAd']),
-        ('main.jsbundle', bundle, [b'StreamAccessTokenQuery', b'VodAccessTokenQuery', b'ChannelSkins',
-                                   b'TurboUpsellButton', b'channelSkin'])]:
-    for n in needles:
-        ok = n in data
-        failed |= not ok
-        print('%-4s %s in %s' % ('OK' if ok else 'MISS', n.decode(), where))
+    def superclass(name):
+        s = classes[name].get('super') or ''
+        if s.startswith('_$s') and s.endswith('CN'): s = '_TtC' + s[3:-2]  # Swift class in another image
+        return s.replace('_OBJC_CLASS_$_', '')
 
-for name, rel in [('Twitch', 'Info.plist'), ('AmazonIVSPlayer', 'Frameworks/AmazonIVSPlayer.framework/Info.plist')]:
-    print('     %s %s' % (name, plistlib.load(open(os.path.join(app, rel), 'rb')).get('CFBundleShortVersionString')))
+    def lookup(cls, member):
+        key = {'-': 'methods', '+': 'classMethods', '.': 'ivars'}[member[0]]
+        while cls in classes:
+            if member[1:] in classes[cls][key]: return None
+            cls = superclass(cls)
+        return 'not found (superclass chain ends at %s)' % (cls or 'root')
 
-sys.exit(1 if failed else 0)
+    n_checked = 0
+    for cls in sorted(targets):
+        n_checked += 1
+        if cls not in classes:
+            if re.match(r'(NS|UI)[A-Z]', cls): ok(cls + ' (system class)'); continue
+            if cls in LEGACY: ok(cls + ' (legacy, missing as expected)'); continue
+            fail('1. hook targets', 'class %s is missing' % cls); continue
+        ok(cls)
+        for m in sorted(targets[cls]):
+            n_checked += 1
+            problem = lookup(cls, m)
+            if problem and cls + ' ' + m in LEGACY: ok('%s %s (legacy, missing as expected)' % (cls, m))
+            elif problem: fail('1. hook targets', '%s %s %s' % (cls, m, problem))
+            else: ok('%s %s' % (cls, m))
+
+    # 2. Optional ivars
+    found = {}
+    for fields in records(machos['Twitch']):
+        names = {n for n, _ in fields}
+        for group in OPTIONAL:
+            if set(group) <= names:
+                for n, t in fields:
+                    if n in group: found.setdefault(n, set()).add(t)
+    for n in sum(OPTIONAL, []):
+        if found.get(n) and all(t.endswith('Sg') for t in found[n]): ok('%s is Optional' % n)
+        else: fail('2. optional ivars', '%s: %s (nil may crash)' % (n, sorted(found.get(n, ['not found']))))
+
+    # 3. Strings
+    data = {rel: (machos['Twitch'].d if rel == 'Twitch' else app.read(rel)) for rel in STRINGS}
+    for rel, needles in STRINGS.items():
+        for s in needles:
+            if s in data[rel]: ok('%s in %s' % (s.decode(), rel))
+            else: fail('3. strings', '%s missing from %s' % (s.decode(), rel))
+
+    # 4. New ad code
+    known = set()
+    for line in io.open(os.path.join(TOOLS, 'known-ad-names.txt'), encoding='utf-8'):
+        line = line.split('#')[0].strip()
+        if line: known.add(line)
+
+    def short(name):  # last identifier of a mangled Swift class name
+        if not name.startswith('_Tt'): return name
+        ids, j = [], 0
+        while j < len(name):
+            if name[j].isdigit():
+                k = j
+                while k < len(name) and name[k].isdigit(): k += 1
+                ids.append(name[k:k + int(name[j:k])]); j = k + int(name[j:k])
+            else: j += 1
+        return ids[-1] if ids else name
+
+    ad = {PRIVATE_HASH.sub('', c) for c in classes if AD_NAME.search(short(c))}
+    gql = gql_names(machos['Twitch'].d) | gql_names(data['main.jsbundle']) | \
+        gql_names(data['Frameworks/TwitchGraphQLAPI.framework/TwitchGraphQLAPI'])
+    ad |= {g for g in gql if AD_NAME.search(g.split()[1])}
+    for name in sorted(ad - known):
+        fail('4. new ad code', '%s (review it, then add it to tools/known-ad-names.txt)' % name)
+    gone = sorted(known - ad)
+    if gone: print('Listed in known-ad-names.txt but not in this build: ' + ', '.join(gone))
+
+    # 5. Built dylib
+    dylib, where = None, None
+    if args.dylib:
+        where = os.path.basename(args.dylib)
+        if args.dylib.endswith('.deb'): dylib = dylib_from_deb(args.dylib)
+        else:
+            with open(args.dylib, 'rb') as f: dylib = f.read()
+    else:
+        inside = [f for f in files if f.endswith('TwitchAdBlock.dylib')]
+        if inside: where, dylib = inside[0], app.read(inside[0])
+    if dylib is not None:
+        # What the tweak names in its code: hooked classes and selectors, looked-up classes, ivar names.
+        # MEMBERS' classes aren't named (their ivars are read by name), so only their ivars count.
+        needed = set(hooks) | lookups | src_ivars
+        needed |= {m[1:] for ms in hooks.values() for m in ms}
+        needed |= {m[1:] for ms in MEMBERS.values() for m in ms if m[0] == '.'}
+        if not (where.endswith('.dylib') and where.startswith('Frameworks/')): needed -= sideload
+        for s in sorted(needed):
+            if s.encode() in dylib: ok('%s in the dylib' % s)
+            else: fail('5. built dylib', '%s is in src/ but not in %s (stale build?)' % (s, where))
+
+    print('Checked %d hook targets, %d optional ivars, %d strings, %d ad names%s in %.1f s' % (
+        n_checked, len(sum(OPTIONAL, [])), sum(map(len, STRINGS.values())), len(ad),
+        ', and %s' % where if dylib is not None else '', time.monotonic() - t0))
+    for audit in sorted(failures):
+        print('\nFAIL %s' % audit)
+        for msg in failures[audit]: print('  - ' + msg)
+    if failures: sys.exit(1)
+    print('PASS')
+
+
+def dylib_from_deb(path):
+    """The TwitchAdBlock.dylib inside a .deb (an ar archive with data.tar.*)."""
+    with open(path, 'rb') as f: d = f.read()
+    o = 8
+    while o < len(d):
+        name, size = d[o:o + 16].decode().strip(), int(d[o + 48:o + 58])
+        if name.startswith('data.tar'):
+            with tarfile.open(fileobj=io.BytesIO(d[o + 60:o + 60 + size])) as t:
+                for m in t.getmembers():
+                    if m.name.endswith('TwitchAdBlock.dylib'): return t.extractfile(m).read()
+        o += 60 + size + (size & 1)
+    sys.exit('ERROR: no TwitchAdBlock.dylib in ' + path)
+
+
+if __name__ == '__main__':
+    main()
