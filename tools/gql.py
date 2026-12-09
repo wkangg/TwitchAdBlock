@@ -2,8 +2,11 @@
 # Compares every GQL operation/fragment (cut at its matching brace). With names, only those, and prints the text.
 import re, sys
 
-# Any whitespace between the keyword and the name; the name is followed by ( { or a directive, or "on" (fragments)
-OPERATION = re.compile(rb'(query|mutation|subscription|fragment)\s+([A-Za-z_][A-Za-z0-9_]*)(?=(?:\s|#[^\n]*)*(?:[({@]|on\s))')
+# Whitespace or a # comment. A comment runs to the end of its line, so a run of # can't be split up (no backtracking).
+IGNORED = rb'(?:\s|#[^\n]*(?![^\n]))'
+# Ignored text between the keyword and the name; the name is followed by ( { or a directive, or "on" (fragments)
+OPERATION = re.compile(rb'(query|mutation|subscription|fragment)' + IGNORED + rb'+([A-Za-z_][A-Za-z0-9_]*)(?=' +
+                       IGNORED + rb'*(?:[({@]|on\s))')
 
 
 def names(data):
@@ -13,11 +16,15 @@ def names(data):
 
 def matching(data, i, open_, close):
     """Index of the bracket closing the one at i, or -1 if it isn't closed within 200 KB. Brackets inside
-    "strings" (productName: "turbo") and # comments don't count."""
+    "strings" (productName: "turbo"), triple-quoted block strings and # comments don't count."""
     depth, j, end = 0, i, min(len(data), i + 200000)
     while j < end:
         c = data[j]
-        if c == 34:  # "string", with \" escapes
+        if data.startswith(b'"""', j):  # block string, whose only escape is \"""
+            j += 3
+            while j < end and not data.startswith(b'"""', j): j += 4 if data.startswith(b'\\"""', j) else 1
+            j += 2
+        elif c == 34:  # "string", with \" escapes
             j += 1
             while j < end and data[j] != 34: j += 2 if data[j] == 92 else 1
         elif c == 35:  # comment to the end of the line
@@ -30,7 +37,7 @@ def matching(data, i, open_, close):
     return -1
 
 
-HEADER = re.compile(rb'(?:\s|#[^\n]*)*(?:@[A-Za-z_]\w*|on(?:\s|#[^\n]*)+[A-Za-z_]\w*)')  # a directive or a fragment's "on Type"
+HEADER = re.compile(IGNORED + rb'*(?:@[A-Za-z_]\w*|on' + IGNORED + rb'+[A-Za-z_]\w*)')  # a directive or a fragment's "on Type"
 
 
 def docs(data):

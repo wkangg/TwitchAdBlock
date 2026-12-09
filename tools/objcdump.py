@@ -135,7 +135,11 @@ class MachO:
                     c = self.ptr(a + i * 8)
                     if isinstance(c, int):
                         try: out.append(self.cls(c))
-                        except Exception as e: out.append({'name': '?err %s' % e})
+                        except Exception as e:  # keep the name if it's readable; 'error' marks the class incomplete
+                            try: name = self.cstr(self.ptr((self.ptr(c + 32) & ~7) + 24))
+                            except Exception: name = None
+                            out.append({'name': name, 'error': str(e) or type(e).__name__, 'super': None,
+                                        'ivars': [], 'methods': [], 'classMethods': []})
         cats = []
         for key in (('__DATA', '__objc_catlist'), ('__DATA_CONST', '__objc_catlist')):
             if key in self.sects:

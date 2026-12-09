@@ -7,7 +7,8 @@ Audits (exit 1 if any fails):
   1. Hook targets: every class and method hooked in src/ (%hook blocks, objc_getClass, NSClassFromString),
      plus the ivars and methods listed in MEMBERS below, exist in the app (superclasses and categories followed).
   2. Optional ivars: the ivars the tweak sets to nil are still Optional object references in Swift.
-  3. Strings: the GQL operations, JSON keys and Swift runtime imports the tweak matches are still there.
+  3. Strings: the GQL operations and JSON keys the tweak matches are still there, and the Swift runtime
+     functions it rebinds are still imported.
   4. New ad code: no ad-related class or GQL operation that isn't in tools/known-ad-names.txt.
   5. Changed ad queries: the known GQL operations' text matches tools/known-ad-queries.json. After reviewing
      a change, accept it with --update.
@@ -18,7 +19,7 @@ Audits (exit 1 if any fails):
 import argparse, difflib, glob, io, json, lzma, os, plistlib, re, subprocess, sys, tarfile, time, zipfile, zlib
 TOOLS = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, TOOLS)
-from objcdump import MachO
+from objcdump import MachO, u32
 from fields import records
 from gql import docs as gql_docs, names as gql_names
 
@@ -41,12 +42,13 @@ LEGACY = {'TWAppUpdatePrompt', '_TtC6Twitch23FollowingViewController -initWithTh
 # other types reuse some of the names.
 OPTIONAL = [['headlinerManager', 'headlinerAdRenderer'],
             ['streamDisplayAdStateManager', 'streamDisplayAdPodStateManager', 'vastAdController']]
-# Optional of a type reference (<ref>, can't tell a class from a struct without resolving it) or of an ObjC
-# class (So<name>C). Rejects stdlib values like SiSg (Int?), existentials (_pSg) and C function pointers (XCSg).
-OPTIONAL_OBJECT = re.compile(r'^(<ref8?>|So\d+\w+C)Sg$')
+# Optional of a Swift class or an ObjC class (So<name>C). Rejects structs and enums, stdlib values like SiSg
+# (Int?), existentials (_pSg), C function pointers (XCSg) and type references fields.py couldn't resolve (<ref>).
+OPTIONAL_OBJECT = re.compile(r'^(<class>|So\d+\w+C)Sg$')
+# Swift runtime functions the tweak rebinds with fishhook: must still be imported by the main binary
+IMPORTS = ['_swift_unknownObjectWeakAssign', '_swift_unknownObjectWeakLoadStrong']
 STRINGS = {
-    'Twitch': [b'swift_unknownObjectWeakAssign', b'swift_unknownObjectWeakLoadStrong',
-               b'query PrefetchPlaybackAccessToken', b'on FeedAd {', b'feedItems('],  # the feed query's typename, field
+    'Twitch': [b'query PrefetchPlaybackAccessToken', b'on FeedAd {', b'feedItems('],  # the feed query's typename, field
     'Frameworks/TwitchGraphQLAPI.framework/TwitchGraphQLAPI': [b'query ChannelSkin(', b'channelSkin'],
     'main.jsbundle': [b'StreamAccessTokenQuery', b'VodAccessTokenQuery', b'ChannelSkins', b'TurboUpsellButton',
                       b'channelSkin'],
@@ -142,11 +144,15 @@ def main():
         if m: images.add(f)  # Apollo has TKURLSessionClient's superclass (its name has a build hash)
     classes, machos, categories = {}, {}, []
     for rel in sorted(images):
-        machos[rel] = MachO(app.read(rel))
+        try: machos[rel] = MachO(app.read(rel))
+        except Exception as e: sys.exit('ERROR: %s isn\'t a readable Mach-O: %s' % (rel, e or type(e).__name__))
         if machos[rel].cryptid: sys.exit('ERROR: %s is encrypted (cryptid %d); use a decrypted IPA' % (rel, machos[rel].cryptid))
         cls, cats = machos[rel].classes()
         for c in cls:
             if c.get('name'): classes[c['name']] = c
+            if c.get('error') or not c.get('name'):
+                fail('4. new ad code', '%s: class %s can\'t be fully read (%s), so this scan is incomplete' % (
+                    rel, c.get('name') or '(unnamed)', c.get('error') or 'no name'))
         categories += cats
     # Methods from categories (Swift @objc extensions compile to these) count as the class's own
     for cat in categories:
@@ -199,17 +205,22 @@ def main():
 
     # 2. Optional ivars
     found = {}
-    for fields in records(twitch):
-        names = {n for n, _ in fields}
-        for group in OPTIONAL:
-            if set(group) <= names:
-                for n, t in fields:
-                    if n in group: found.setdefault(n, set()).add(t)
+    try:
+        for fields in records(twitch):
+            names = {n for n, _ in fields}
+            for group in OPTIONAL:
+                if set(group) <= names:
+                    for n, t in fields:
+                        if n in group: found.setdefault(n, set()).add(t)
+    except Exception as e: fail('2. optional ivars', 'Swift field metadata of Twitch can\'t be read: %s' % e)
     for n in sum(OPTIONAL, []):
         if found.get(n) and all(OPTIONAL_OBJECT.match(t) for t in found[n]): ok('%s is an Optional object' % n)
         else: fail('2. optional ivars', '%s: %s (setting it to nil may crash)' % (n, sorted(found.get(n, ['not found']))))
 
     # 3. Strings
+    for sym in IMPORTS:
+        if sym in twitch.imports: ok('%s imported by Twitch' % sym)
+        else: fail('3. strings', '%s isn\'t imported by Twitch (fishhook can\'t rebind it)' % sym)
     data = {rel: machos[rel].d if rel in machos else app.read(rel) for rel in set(STRINGS) | {'main.jsbundle'}}
     for rel, needles in STRINGS.items():
         for s in needles:
@@ -274,7 +285,7 @@ def main():
                 if tag == 'delete': changes.append('-' + removed)
                 elif tag == 'insert': changes.append('+' + added)
                 elif tag == 'replace': changes.append('-%s +%s' % (removed, added))
-            text = '; '.join(changes)
+            text = '; '.join(changes) or 'whitespace only: ' + ' | '.join(repr(t) for t in now)
             fail('5. changed ad queries', '%s: %s' % (name, text if len(text) <= 600 else text[:600] + ' …'))
 
     # 6. Built dylib
@@ -294,7 +305,7 @@ def main():
         else: ok('%s built from %s' % (where, built))
 
     print('Checked %d hook targets, %d optional ivars, %d strings, %d ad names, %s in %.1f s' % (
-        n_checked, len(sum(OPTIONAL, [])), sum(map(len, STRINGS.values())), len(ad),
+        n_checked, len(sum(OPTIONAL, [])), sum(map(len, STRINGS.values())) + len(IMPORTS), len(ad),
         where if dylib is not None else 'no dylib (patched IPA or --dylib)', time.monotonic() - t0))
     for audit in sorted(failures):
         print('\nFAIL %s' % audit)
@@ -309,8 +320,9 @@ def stale_check(dylib):
     try:
         m = MachO(dylib)
     except Exception: return 'ERROR not a Mach-O dylib'
+    if u32(m.d, 12) != 6: return 'ERROR not a dylib (Mach-O file type %d)' % u32(m.d, 12)  # MH_DYLIB
     if any(fileoff + filesize > len(m.d) for _, _, fileoff, filesize in m.segs): return 'ERROR it\'s truncated'
-    marker = re.search(rb'TwitchAdBlock v[^\x00()]* \(([0-9a-f]{7,40}|unknown)(-dirty)?\)', dylib)
+    marker = re.search(rb'TwitchAdBlock v[^\x00()]* \(([0-9a-f]{7,40}|unknown)(-dirty)?\)', m.d)
     if not marker: return 'ERROR no "TwitchAdBlock v… (<commit>)" build marker in it'
     h = marker.group(1).decode()
     if marker.group(2): return 'ERROR built from uncommitted changes on top of %s, so its source is unknown' % h

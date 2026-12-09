@@ -12,8 +12,9 @@ INSTALL_TARGET_PROCESSES = Twitch
 
 ARCHS = arm64
 
-# -dirty when the tweak's sources have uncommitted changes, so tools/check.py doesn't take the build for HEAD
-GIT_COMMIT := $(shell git rev-parse --short HEAD 2>/dev/null || echo unknown)$(shell test -z "$$(git status --porcelain -uall -- src include vendor Makefile 2>/dev/null)" || echo -dirty)
+# -dirty when the tweak's sources have uncommitted changes (or git status fails), so tools/check.py doesn't take
+# the build for HEAD
+GIT_COMMIT := $(shell git rev-parse --short HEAD 2>/dev/null || echo unknown)$(shell s=$$(git status --porcelain -uall -- src include vendor Makefile 2>/dev/null) && test -z "$$s" || echo -dirty)
 
 ADDITIONAL_CFLAGS = -Wno-module-import-in-extern-c
 
