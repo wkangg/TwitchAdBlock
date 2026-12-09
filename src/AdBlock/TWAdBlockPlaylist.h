@@ -44,7 +44,7 @@
 
 BOOL TWAdBlockHasAdMarkers(NSString *text);
 
-// Drops ad DATERANGEs (so the app shows no ad UI) and, when there were any, low-latency prefetch
+// Drops ad DATERANGEs (so the app shows no ad UI) and, during a break, low-latency prefetch
 // lines; unless NSNotFound, sets MEDIA-SEQUENCE
 NSString *TWAdBlockCleanPlaylist(NSString *text, NSInteger sequence);
 
