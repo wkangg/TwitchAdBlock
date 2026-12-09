@@ -45,6 +45,10 @@ OPTIONAL = [['headlinerManager', 'headlinerAdRenderer'],
 # Optional of a Swift class or an ObjC class (So<name>C). Rejects structs and enums, stdlib values like SiSg
 # (Int?), existentials (_pSg), C function pointers (XCSg) and type references fields.py couldn't resolve (<ref>).
 OPTIONAL_OBJECT = re.compile(r'^(<class>|So\d+\w+C)Sg$')
+# Ivars the tweak reads as objects on any type that has them (removeAdControllers): must be a class, or an Optional
+# of one, in every type that declares them
+READ_ANY = ['theaterAdController']
+OBJECT = re.compile(r'^(<class>|So\d+\w+C)(Sg)?$')
 # Swift runtime functions the tweak rebinds with fishhook: must still be imported by the main binary
 IMPORTS = ['_swift_unknownObjectWeakAssign', '_swift_unknownObjectWeakLoadStrong']
 STRINGS = {
@@ -162,8 +166,11 @@ def main():
             classes[name]['methods'] = classes[name]['methods'] + cat['methods']
             classes[name]['classMethods'] = classes[name]['classMethods'] + cat['classMethods']
     twitch = machos['Twitch']
-    version = plistlib.loads(app.read('Info.plist')).get('CFBundleShortVersionString')
-    ivs = plistlib.loads(app.read('Frameworks/AmazonIVSPlayer.framework/Info.plist')).get('CFBundleShortVersionString')
+    def plist(rel):
+        try: return plistlib.loads(app.read(rel))
+        except Exception as e: sys.exit('ERROR: %s is damaged in the app: %s' % (rel, e))
+    version = plist('Info.plist').get('CFBundleShortVersionString')
+    ivs = plist('Frameworks/AmazonIVSPlayer.framework/Info.plist').get('CFBundleShortVersionString')
     print('Twitch %s, IVS %s, %d classes' % (version, ivs, len(classes)))
 
     # 1. Hook targets
@@ -212,7 +219,12 @@ def main():
                 if set(group) <= names:
                     for n, t in fields:
                         if n in group: found.setdefault(n, set()).add(t)
+            for n, t in fields:
+                if n in READ_ANY: found.setdefault(n, set()).add(t)
     except Exception as e: fail('2. optional ivars', 'Swift field metadata of Twitch can\'t be read: %s' % e)
+    for n in READ_ANY:
+        if found.get(n) and all(OBJECT.match(t) for t in found[n]): ok('%s is an object in every type' % n)
+        else: fail('2. optional ivars', '%s: %s (the tweak reads it as an object on any type)' % (n, sorted(found.get(n, ['not found']))))
     for n in sum(OPTIONAL, []):
         if found.get(n) and all(OPTIONAL_OBJECT.match(t) for t in found[n]): ok('%s is an Optional object' % n)
         else: fail('2. optional ivars', '%s: %s (setting it to nil may crash)' % (n, sorted(found.get(n, ['not found']))))
@@ -305,7 +317,7 @@ def main():
         else: ok('%s built from %s' % (where, built))
 
     print('Checked %d hook targets, %d optional ivars, %d strings, %d ad names, %s in %.1f s' % (
-        n_checked, len(sum(OPTIONAL, [])), sum(map(len, STRINGS.values())) + len(IMPORTS), len(ad),
+        n_checked, len(sum(OPTIONAL, [])) + len(READ_ANY), sum(map(len, STRINGS.values())) + len(IMPORTS), len(ad),
         where if dylib is not None else 'no dylib (patched IPA or --dylib)', time.monotonic() - t0))
     for audit in sorted(failures):
         print('\nFAIL %s' % audit)
@@ -325,8 +337,8 @@ def stale_check(dylib):
     marker = re.search(rb'TwitchAdBlock v[^\x00()]* \(([0-9a-f]{7,40}|unknown)(-dirty)?\)', m.d)
     if not marker: return 'ERROR no "TwitchAdBlock v… (<commit>)" build marker in it'
     h = marker.group(1).decode()
-    if marker.group(2): return 'ERROR built from uncommitted changes on top of %s, so its source is unknown' % h
     if h == 'unknown': return 'ERROR built without git, so its source is unknown'
+    if marker.group(2): return 'ERROR built from uncommitted changes on top of %s, so its source is unknown' % h
     def git(*args):
         try: return subprocess.run(['git', '-C', REPO] + list(args), capture_output=True, text=True)
         except OSError: return None

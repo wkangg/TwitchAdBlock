@@ -2,8 +2,9 @@
 # Compares every GQL operation/fragment (cut at its matching brace). With names, only those, and prints the text.
 import re, sys
 
-# Whitespace or a # comment. A comment runs to the end of its line, so a run of # can't be split up (no backtracking).
-IGNORED = rb'(?:\s|#[^\n]*(?![^\n]))'
+# Whitespace, a comma (insignificant in GraphQL) or a # comment. A comment runs to the end of its line, so a run of #
+# can't be split up (no backtracking).
+IGNORED = rb'(?:[\s,]|#[^\n]*(?![^\n]))'
 # Ignored text between the keyword and the name; the name is followed by ( { or a directive, or "on" (fragments)
 OPERATION = re.compile(rb'(query|mutation|subscription|fragment)' + IGNORED + rb'+([A-Za-z_][A-Za-z0-9_]*)(?=' +
                        IGNORED + rb'*(?:[({@]|on\s))')
@@ -46,7 +47,7 @@ def docs(data):
     for m in OPERATION.finditer(data):
         i = m.end()
         while True:  # skip the variable list, directives (with their arguments) and "on Type"
-            while i < len(data) and data[i] in b' \t\r\n#':  # whitespace and # comments
+            while i < len(data) and data[i] in b' \t\r\n,#':  # whitespace, commas and # comments
                 if data[i] == 35:
                     while i < len(data) and data[i] not in b'\r\n': i += 1
                 else: i += 1
