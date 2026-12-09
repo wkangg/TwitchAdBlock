@@ -35,6 +35,8 @@ static const NSTimeInterval kBackupLifetime = 5 * 60;
 static const NSTimeInterval kRequestTimeout = 1.5;
 // How long a poll that finds no backup may serve the last clean one again instead of the ads
 static const NSTimeInterval kStaleBackupLifetime = 10;
+// How far a backup's newest segment may be dated before the stream's (vaft's figure)
+static const NSTimeInterval kMaxBackupLag = 20;
 
 static NSString *channelForMaster(NSURL *URL) {
   if (![URL.host isEqualToString:@"usher.ttvnw.net"]) return nil;
@@ -311,6 +313,26 @@ NSString *const TWAdBlockBackupRequestKey = @"TWAdBlockBackupRequest";
                                                    : [NSString stringWithFormat:@"playlist failed (%ld)",
                                                                                 (long)status]);
                                // A new token next time: a backup with ads keeps its own pod
+                               [self.backupMasters
+                                   removeObjectForKey:[self keyForChannel:info.channel type:type]];
+                               if ([self.lastCleanType[info.channel] isEqualToString:type])
+                                 [self.lastCleanType removeObjectForKey:info.channel];
+                               return next();
+                             }
+                             // ryanbr vaft 68.5.127: a clean backup a minute behind the stream
+                             // served a whole break, and the player jumped 63 s forward when the
+                             // stream came back. Numbered against the stream, it would replay too.
+                             // Measured as each playlist's age: the stream's own dates run ahead
+                             // by ~1 s per SSAI break (stitched timeline), so its age stops at 0
+                             // rather than letting that drift add up to skipping every backup
+                             NSTimeInterval behind = 0;
+                             if (playlist.lastSegmentDate && backup.lastSegmentDate)
+                               behind = -backup.lastSegmentDate.timeIntervalSinceNow -
+                                        MAX(-playlist.lastSegmentDate.timeIntervalSinceNow, 0);
+                             if (behind > kMaxBackupLag) {
+                               TWAdBlockLog(@"BACKUP %@ %@: clean but %.1f s behind the stream, skipped",
+                                            info.channel, type, behind);
+                               // A new session next time, not the same lagging one for 5 minutes
                                [self.backupMasters
                                    removeObjectForKey:[self keyForChannel:info.channel type:type]];
                                if ([self.lastCleanType[info.channel] isEqualToString:type])

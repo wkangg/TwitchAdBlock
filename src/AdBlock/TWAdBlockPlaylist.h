@@ -26,6 +26,8 @@
 @property(nonatomic, readonly, copy) NSArray<NSString *> *adSegmentURLs;
 // Date of the first segment, to line up two playlists of the same stream
 @property(nonatomic, readonly) NSDate *firstSegmentDate;
+// Date of the newest segment, to tell how far behind live a playlist runs
+@property(nonatomic, readonly) NSDate *lastSegmentDate;
 + (instancetype)playlistWithText:(NSString *)text;
 - (NSString *)stateDescription;
 @end
