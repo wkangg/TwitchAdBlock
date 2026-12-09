@@ -176,12 +176,15 @@ BOOL TWAdBlockHasAdMarkers(NSString *text) {
          [text containsString:@"#EXT-X-CUE-OUT"];
 }
 
-// A break is on: a break range, or a segment not titled live (Twitch can drop the range while the
-// ad's segments are still listed). Not twitch-trigger or twitch-maf-ad, which are on clean polls too
+// A break is on: a break range, or a segment the parser counts as an ad (Twitch can drop the range
+// while the ad's segments are still listed). Not twitch-trigger or twitch-maf-ad, which are on
+// clean polls too
 static BOOL hasBreak(NSString *text) {
   if ([text containsString:@"twitch-stitched"] || [text containsString:@"#EXT-X-CUE-OUT"]) return YES;
-  for (NSString *line in lines(text))
+  for (NSString *line in lines(text)) {
     if ([line hasPrefix:@"#EXTINF:"] && ![line hasSuffix:@",live"]) return YES;
+    if (line.length && ![line hasPrefix:@"#"] && isAdSegmentURL(line)) return YES;
+  }
   return NO;
 }
 
