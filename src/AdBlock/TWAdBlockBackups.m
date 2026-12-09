@@ -30,14 +30,14 @@ static NSString *platformForPlayerType(NSString *playerType) {
 static const NSInteger kMaxTypesPerPoll = 3;
 static const NSTimeInterval kPollBudget = 3.0;
 static const NSTimeInterval kBackupLifetime = 5 * 60;
+// How long a backup session with ads is kept to be re-read: its own ad (~15-30 s) plus the ~30 s
+// Twitch leaves a finished ad in the playlist
+static const NSTimeInterval kKeepWithAdsLifetime = 90;
 // Under the poll budget, so a stalled request leaves time to try the next type. At 4 s a stalled
 // mobile_feed playlist used up the whole 3 s budget and the poll passed a midroll through
 static const NSTimeInterval kRequestTimeout = 1.5;
 // How long a poll that finds no backup may serve the last clean one again instead of the ads
 static const NSTimeInterval kStaleBackupLifetime = 10;
-// How long a backup session with ads is kept to be re-read: its own ad (~15-30 s) plus the ~30 s
-// Twitch leaves a finished ad in the playlist
-static const NSTimeInterval kKeepWithAdsLifetime = 90;
 
 static NSString *channelForMaster(NSURL *URL) {
   if (![URL.host isEqualToString:@"usher.ttvnw.net"]) return nil;
