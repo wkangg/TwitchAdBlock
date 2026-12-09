@@ -55,7 +55,7 @@ static NSString *const kSignedOutBackupsKey = @"TWAdBlockSignedOutBackups";
 - (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {
   if (section == 0)
     return [LOC(@"settings.adblock.footer", @"Choose whether or not you want to block ads")
-        stringByAppendingString:@"\n\nSigned-out backup streams: during an ad, request the "
+        stringByAppendingString:@"\n\nSigned-out backup streams (experimental): during an ad, request the "
                                 @"replacement stream as a signed-out viewer. Backups requested "
                                 @"with your account usually carry the same ad."];
   if (section == 1)

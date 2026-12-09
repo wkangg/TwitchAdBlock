@@ -255,8 +255,6 @@ static void removeHeadliners(id followingViewController) {
                     forKey:@"TWAdBlockHidePromotions"];
   if (![tweakDefaults objectForKey:@"TWAdBlockEnabled"])
     [tweakDefaults setBool:YES forKey:@"TWAdBlockEnabled"];
-  if (![tweakDefaults objectForKey:@"TWAdBlockSignedOutBackups"])
-    [tweakDefaults setBool:YES forKey:@"TWAdBlockSignedOutBackups"];
   TWAdBlockLog(@"--- launch: Twitch %@, TwitchAdBlock %@ (%@), %@, signed-out backups %@",
                [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"],
                PACKAGE_VERSION, GIT_COMMIT, NSProcessInfo.processInfo.operatingSystemVersionString,

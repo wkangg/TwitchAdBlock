@@ -96,6 +96,7 @@ static NSString *queryEncode(NSString *value) {
 @interface TWAdBlockBackupMaster : NSObject
 @property(nonatomic, copy) NSArray<TWAdBlockVariant *> *variants;
 @property(nonatomic, strong) NSDate *date;
+@property(nonatomic, assign) BOOL signedOut;
 @end
 @implementation TWAdBlockBackupMaster
 @end
@@ -439,8 +440,10 @@ NSString *const TWAdBlockBackupRequestKey = @"TWAdBlockBackupRequest";
                         variant:(TWAdBlockVariant *)variant
                      completion:(void (^)(TWAdBlockVariant *variant))completion {
   NSString *key = [self keyForChannel:channel type:type];
+  BOOL signedOut = [tweakDefaults boolForKey:@"TWAdBlockSignedOutBackups"];
   TWAdBlockBackupMaster *cached = self.backupMasters[key];
-  if (cached && -cached.date.timeIntervalSinceNow < kBackupLifetime)
+  // A session opened before the setting changed isn't reused
+  if (cached && cached.signedOut == signedOut && -cached.date.timeIntervalSinceNow < kBackupLifetime)
     return completion([variant closestIn:cached.variants]);
   NSURL *masterURL = self.masterURLs[channel];
   NSDictionary *headers = self.tokenHeaders;
@@ -448,7 +451,6 @@ NSString *const TWAdBlockBackupRequestKey = @"TWAdBlockBackupRequest";
     TWAdBlockLog(@"BACKUP %@: %@", channel, headers ? @"no master URL" : @"no token headers yet");
     return completion(nil);
   }
-  BOOL signedOut = [tweakDefaults boolForKey:@"TWAdBlockSignedOutBackups"];
   NSMutableURLRequest *request =
       [NSMutableURLRequest requestWithURL:[NSURL URLWithString:@"https://gql.twitch.tv/gql"]];
   request.HTTPMethod = @"POST";
@@ -512,6 +514,7 @@ NSString *const TWAdBlockBackupRequestKey = @"TWAdBlockBackupRequest";
               TWAdBlockBackupMaster *master = [[TWAdBlockBackupMaster alloc] init];
               master.variants = variants;
               master.date = [NSDate date];
+              master.signedOut = signedOut;
               self.backupMasters[key] = master;
               completion([variant closestIn:variants]);
             }];
