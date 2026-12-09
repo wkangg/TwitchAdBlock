@@ -1,0 +1,1193 @@
+{
+ "BNCSKAdNetwork": {
+  "classMethods": [
+   "sharedInstance"
+  ],
+  "ivars": [
+   "_installDate",
+   "_maxTimeSinceInstall",
+   "_skAdNetworkClass",
+   "_skAdNetworkRegisterAppForAdNetworkAttribution",
+   "_skAdNetworkUpdateConversionValue",
+   "_skAdNetworkUpdatePostbackConversionValue",
+   "_skAdNetworkUpdatePostbackConversionValueCoarseValueLockWindow"
+  ],
+  "methods": [
+   ".cxx_destruct",
+   "calculateSKANWindowForTime:",
+   "getAscendingOnlyFromDataResponse:",
+   "getCoarseConversionValueFromDataResponse:",
+   "getLockedStatusFromDataResponse:",
+   "init",
+   "installDate",
+   "isSKANAllowedForAttributionLevel",
+   "maxTimeSinceInstall",
+   "registerAppForAdNetworkAttribution",
+   "setInstallDate:",
+   "setMaxTimeSinceInstall:",
+   "setSkAdNetworkClass:",
+   "setSkAdNetworkRegisterAppForAdNetworkAttribution:",
+   "setSkAdNetworkUpdateConversionValue:",
+   "setSkAdNetworkUpdatePostbackConversionValue:",
+   "setSkAdNetworkUpdatePostbackConversionValueCoarseValueLockWindow:",
+   "shouldAttemptSKAdNetworkCallout",
+   "shouldCallPostbackForDataResponse:",
+   "skAdNetworkClass",
+   "skAdNetworkRegisterAppForAdNetworkAttribution",
+   "skAdNetworkUpdateConversionValue",
+   "skAdNetworkUpdatePostbackConversionValue",
+   "skAdNetworkUpdatePostbackConversionValueCoarseValueLockWindow",
+   "updateConversionValue:",
+   "updatePostbackConversionValue:coarseValue:lockWindow:completionHandler:",
+   "updatePostbackConversionValue:completionHandler:"
+  ]
+ },
+ "IVSAdBreak": {
+  "classMethods": [],
+  "ivars": [
+   "_adBreakId",
+   "_metadata",
+   "_rollType",
+   "m_cxxAdBreak"
+  ],
+  "methods": [
+   ".cxx_construct",
+   ".cxx_destruct",
+   "adBreakId",
+   "duration",
+   "metadata",
+   "podLength",
+   "rollType"
+  ]
+ },
+ "IVSAdBreakMetadata": {
+  "classMethods": [],
+  "ivars": [
+   "_sessionId",
+   "_trackingData"
+  ],
+  "methods": [
+   ".cxx_destruct",
+   "sessionId",
+   "trackingData"
+  ]
+ },
+ "IVSAdCreative": {
+  "classMethods": [],
+  "ivars": [
+   "_adBreakId",
+   "_assetId",
+   "_metadata",
+   "m_cxxAdCreative"
+  ],
+  "methods": [
+   ".cxx_construct",
+   ".cxx_destruct",
+   "adBreakId",
+   "assetId",
+   "duration",
+   "isSkippable",
+   "metadata",
+   "podIndex",
+   "requiredViewTime",
+   "skippableDuration"
+  ]
+ },
+ "IVSAdCreativeMetadata": {
+  "classMethods": [],
+  "ivars": [
+   "_adSystem",
+   "_adTitle",
+   "_creativeId",
+   "_vastAdId"
+  ],
+  "methods": [
+   ".cxx_destruct",
+   "adSystem",
+   "adTitle",
+   "creativeId",
+   "vastAdId"
+  ]
+ },
+ "IVSAdTimeUpdate": {
+  "classMethods": [],
+  "ivars": [
+   "_adBreakId",
+   "_assetId",
+   "m_cxxAdTimeUpdate"
+  ],
+  "methods": [
+   ".cxx_construct",
+   ".cxx_destruct",
+   "adBreakId",
+   "assetId",
+   "breakDuration",
+   "breakElapsed",
+   "creativeDuration",
+   "creativeElapsed",
+   "podIndex",
+   "podLength"
+  ]
+ },
+ "_TtC6Twitch10AdsManager": {
+  "classMethods": [],
+  "ivars": [
+   "_audioPlayer",
+   "_clientDelegate",
+   "_videoPlayer",
+   "adBreakDuration",
+   "adBreakTimeoutTimer",
+   "adBufferingTimeout",
+   "adContainer",
+   "adIndex",
+   "adIsActive",
+   "adLoadingTimeout",
+   "adLocation",
+   "adPod",
+   "adPodCountdownAccessibilityNotificationProvider",
+   "adSessionController",
+   "adViewability",
+   "adViewabilityEnabled",
+   "adsDurationsByPodIndex",
+   "allowPlaybackRateMultipliers",
+   "analytics",
+   "bitrateLimit",
+   "bufferingCount",
+   "delegate",
+   "didStart",
+   "eventReporter",
+   "friendlyObstructions",
+   "isMutedObserver",
+   "loadingIndicatorView",
+   "logger",
+   "loudnessNormalizer",
+   "originalPlaybackRate",
+   "playerController",
+   "shouldSkipViewabilityEvents",
+   "streamLoudness",
+   "tapGestureRecognizer",
+   "totalBufferingTime",
+   "volumeObserver"
+  ],
+  "methods": [
+   "adContainerTapped"
+  ]
+ },
+ "_TtC6Twitch10VASTParser": {
+  "classMethods": [],
+  "ivars": [
+   "adIDRegularExpression",
+   "adIDs",
+   "experimentConfiguration",
+   "foundCharacters",
+   "logger",
+   "parseError",
+   "parser",
+   "parsingElements"
+  ],
+  "methods": [
+   ".cxx_destruct",
+   "init",
+   "parser:didEndElement:namespaceURI:qualifiedName:",
+   "parser:didStartElement:namespaceURI:qualifiedName:attributes:",
+   "parser:foundCharacters:"
+  ]
+ },
+ "_TtC6Twitch11AdAnalytics": {
+  "classMethods": [],
+  "ivars": [
+   "_analyticsController",
+   "_graphQL",
+   "dataSource",
+   "logger",
+   "privacyInfoDataSource",
+   "spadeVideoAdRequestSpamGuard"
+  ],
+  "methods": []
+ },
+ "_TtC6Twitch11AdsIdentity": {
+  "classMethods": [
+   "shared"
+  ],
+  "ivars": [
+   "_accountManager",
+   "_analyticsController",
+   "_graphQLAPI",
+   "_lastRegistrationDate",
+   "_now",
+   "_registeredIDFAPreference",
+   "_userDefaults",
+   "authenticatedUserSubscription",
+   "minimumRegistrationInterval",
+   "notificationCenter",
+   "registerTask"
+  ],
+  "methods": [
+   ".cxx_destruct",
+   "init",
+   "willEnterForeground"
+  ]
+ },
+ "_TtC6Twitch12AdController": {
+  "classMethods": [],
+  "ivars": [
+   "adIDRegularExpression",
+   "analytics",
+   "logger",
+   "state",
+   "trackTwitchEvent",
+   "urlSession"
+  ],
+  "methods": []
+ },
+ "_TtC6Twitch12AdParameters": {
+  "classMethods": [],
+  "ivars": [
+   "adFormat",
+   "adPosition",
+   "adView",
+   "appAdMetadata",
+   "commercialID",
+   "isViewerLevelMidroll",
+   "lineItemID",
+   "pictureByPictureStream",
+   "skanMetadata",
+   "stitchedAdSession"
+  ],
+  "methods": []
+ },
+ "_TtC6Twitch13ACAdAnalytics": {
+  "classMethods": [],
+  "ivars": [
+   "specs"
+  ],
+  "methods": []
+ },
+ "_TtC6Twitch13AdViewability": {
+  "classMethods": [
+   "shared"
+  ],
+  "ivars": [
+   "_httpManager",
+   "resourceDownloaderPromise"
+  ],
+  "methods": [
+   ".cxx_destruct",
+   "init"
+  ]
+ },
+ "_TtC6Twitch13VASTUnwrapper": {
+  "classMethods": [],
+  "ivars": [
+   "experimentConfiguration",
+   "maxWrapperDepth",
+   "state",
+   "urlSession",
+   "wrapperRedirectTimeout"
+  ],
+  "methods": []
+ },
+ "_TtC6Twitch14VASTAdExecutor": {
+  "classMethods": [],
+  "ivars": [
+   "$__lazy_storage_$_adIDRegularExpression",
+   "$__lazy_storage_$_analytics",
+   "$__lazy_storage_$_useIDFAInAdRequest",
+   "_accountManager",
+   "_analytics",
+   "_analyticsController",
+   "_appRouter",
+   "_graphQL",
+   "_subscriptionsController",
+   "adEventClosure",
+   "adFromAppStoreViewCache",
+   "adIdentityManager",
+   "adPlacement",
+   "adView",
+   "appAdInfoRequestToken",
+   "audioAdsPlayer",
+   "chromecastManager",
+   "dataSource",
+   "delegate",
+   "fetchTask",
+   "isAdActive",
+   "isRequestAppAdInfo",
+   "lastPrerollAdCompletionTime",
+   "lastVODMidrollAdvertisementMetadata",
+   "logger",
+   "playerController",
+   "playerPool",
+   "playerTimeObserver",
+   "privacyConsentManager",
+   "requestMetadataProvider",
+   "savantSettings",
+   "state",
+   "streamUpdatesListener",
+   "subscriptionsListenerToken",
+   "vastAdProvider",
+   "vastAdsManager"
+  ],
+  "methods": [
+   ".cxx_destruct",
+   "dealloc",
+   "init",
+   "productViewControllerDidFinish:",
+   "userTurboStatusChanged"
+  ]
+ },
+ "_TtC6Twitch14VASTAdProvider": {
+  "classMethods": [],
+  "ivars": [
+   "_networkConnectionStatusProvider",
+   "adBreakBufferTime",
+   "adBufferingTimeout",
+   "adLoadingTimeout",
+   "adPartnersFriendlyUrlSession",
+   "adsVastRequestTimeout",
+   "analyticsRecorder",
+   "delegate",
+   "deviceRegistration",
+   "logger",
+   "maxWrapperDepth",
+   "mostRecentlyReportedStreamLoudness",
+   "trackingPrefix",
+   "urlSession",
+   "verificationScriptDownloader",
+   "wrapperRedirectTimeout"
+  ],
+  "methods": []
+ },
+ "_TtC6Twitch14VASTDownloader": {
+  "classMethods": [],
+  "ivars": [
+   "adIDRegularExpression",
+   "experimentConfiguration",
+   "state",
+   "trackTwitchEvent",
+   "urlSession"
+  ],
+  "methods": []
+ },
+ "_TtC6Twitch15ACDisplayAdView": {
+  "classMethods": [],
+  "ivars": [
+   "$__lazy_storage_$_touchInterceptorView",
+   "_delegate",
+   "_webViewConstraints",
+   "dsaOverlay",
+   "renderCompletionTuple",
+   "state",
+   "webView",
+   "webViewEdgeInset"
+  ],
+  "methods": [
+   ".cxx_destruct",
+   "dsaInfoButtonTapped",
+   "initWithCoder:",
+   "initWithFrame:",
+   "touchInterceptorViewTapped",
+   "webView:createWebViewWithConfiguration:forNavigationAction:windowFeatures:",
+   "webView:decidePolicyForNavigationAction:decisionHandler:",
+   "webView:didFinishNavigation:"
+  ]
+ },
+ "_TtC6Twitch15ACVASTProcessor": {
+  "classMethods": [],
+  "ivars": [
+   "analytics",
+   "configuration",
+   "state",
+   "urlSession"
+  ],
+  "methods": []
+ },
+ "_TtC6Twitch16ChannelSkinsView": {
+  "classMethods": [],
+  "ivars": [
+   "$__lazy_storage_$_ctaButton",
+   "$__lazy_storage_$_ctaButtonConfig",
+   "$__lazy_storage_$_labelContainerView",
+   "$__lazy_storage_$_xIcon",
+   "_containerViewWidthConstraint",
+   "_dsaInfoOverlayViewConstraints",
+   "_heightConstraint",
+   "_xIconConstraints",
+   "channelAvatar",
+   "channelSkin",
+   "channelSkinAdvertiser",
+   "channelSkinBanner",
+   "dataSource",
+   "delegate",
+   "dsaInfoOverlayView",
+   "stateManager"
+  ],
+  "methods": [
+   ".cxx_destruct",
+   "dsaInfoButtonTapped:",
+   "initWithCoder:",
+   "tapped:"
+  ]
+ },
+ "_TtC6Twitch16VASTAdController": {
+  "classMethods": [],
+  "ivars": [
+   "_analyticsController",
+   "adProperties",
+   "adRequestContent",
+   "analytics",
+   "chromecastManager",
+   "delegate",
+   "metadataProvider",
+   "playerController",
+   "seenCommercialIDs",
+   "shouldManagePrimaryExecutor",
+   "state",
+   "theaterVideoMetadata"
+  ],
+  "methods": []
+ },
+ "_TtC6Twitch17GifUpsellCheckout": {
+  "classMethods": [],
+  "ivars": [
+   "commerceSessionProperties",
+   "hasClosed",
+   "model",
+   "offerLoad"
+  ],
+  "methods": []
+ },
+ "_TtC6Twitch18ACAdEdgeDownloader": {
+  "classMethods": [],
+  "ivars": [
+   "_httpManager",
+   "analytics"
+  ],
+  "methods": []
+ },
+ "_TtC6Twitch18VASTPlayerObserver": {
+  "classMethods": [],
+  "ivars": [
+   "destroyHandler"
+  ],
+  "methods": []
+ },
+ "_TtC6Twitch19ACAdSessionProvider": {
+  "classMethods": [],
+  "ivars": [],
+  "methods": []
+ },
+ "_TtC6Twitch19ACDisplayAdRenderer": {
+  "classMethods": [],
+  "ivars": [
+   "delegate",
+   "renderCancelItem",
+   "renderTimeout",
+   "state"
+  ],
+  "methods": []
+ },
+ "_TtC6Twitch19AdSessionController": {
+  "classMethods": [],
+  "ivars": [
+   "analytics",
+   "eventReporter",
+   "logger",
+   "omidAdEvents",
+   "omidJSService",
+   "omidMediaEvents",
+   "omidadSession",
+   "verificationAnalyticProperties"
+  ],
+  "methods": []
+ },
+ "_TtC6Twitch20ACDSAAdInfoPresenter": {
+  "classMethods": [],
+  "ivars": [
+   "_graphQL",
+   "context",
+   "delegate",
+   "dsaWebViewInput",
+   "presentingViewController",
+   "themeManager",
+   "toastManager"
+  ],
+  "methods": []
+ },
+ "_TtC6Twitch20ACDisplayAdRequester": {
+  "classMethods": [],
+  "ivars": [
+   "_httpManager",
+   "analytics",
+   "requestBuilder",
+   "requester",
+   "timeout"
+  ],
+  "methods": []
+ },
+ "_TtC6Twitch20InsertedMidrollTimer": {
+  "classMethods": [],
+  "ivars": [
+   "delegate",
+   "timeBetweenMidrolls",
+   "timer"
+  ],
+  "methods": []
+ },
+ "_TtC6Twitch20RecapPromoBannerView": {
+  "classMethods": [],
+  "ivars": [
+   "$__lazy_storage_$_contentStackView",
+   "$__lazy_storage_$_seeRecapButton",
+   "$__lazy_storage_$_seeRecapButtonConfig",
+   "_appRouter",
+   "burstImageView",
+   "duckImageView",
+   "gradientLayer",
+   "navigationControllerProvider",
+   "recapPromoText",
+   "starsImageView"
+  ],
+  "methods": [
+   ".cxx_destruct",
+   "initWithCoder:",
+   "layoutSubviews",
+   "visitRecapTapped"
+  ]
+ },
+ "_TtC6Twitch21ACAdMetadataRequester": {
+  "classMethods": [],
+  "ivars": [
+   "analytics",
+   "displayAdProcessor",
+   "downloader",
+   "logger",
+   "requestBuilder",
+   "timeout",
+   "vastAdProcessor"
+  ],
+  "methods": []
+ },
+ "_TtC6Twitch21AdEligibilityExecutor": {
+  "classMethods": [],
+  "ivars": [
+   "delegate",
+   "serverRequestCancelToken"
+  ],
+  "methods": []
+ },
+ "_TtC6Twitch21AdGradientOverlayView": {
+  "classMethods": [],
+  "ivars": [
+   "configuration",
+   "gradientLayer"
+  ],
+  "methods": [
+   ".cxx_destruct",
+   "initWithCoder:",
+   "layoutSublayersOfLayer:"
+  ]
+ },
+ "_TtC6Twitch21ChannelSkinsAnalytics": {
+  "classMethods": [],
+  "ivars": [
+   "_analytics",
+   "channelID"
+  ],
+  "methods": []
+ },
+ "_TtC6Twitch22ChannelSkinsDataSource": {
+  "classMethods": [],
+  "ivars": [
+   "$__lazy_storage_$_pubSubTopic",
+   "_graphQL",
+   "_pubSubManager",
+   "channelIdentity",
+   "deviceOS",
+   "deviceOSVersion",
+   "pubSubListener",
+   "sponJitterMs"
+  ],
+  "methods": []
+ },
+ "_TtC6Twitch22TheaterPromoBannerView": {
+  "classMethods": [],
+  "ivars": [
+   "configuration",
+   "contentStackView",
+   "delegate",
+   "dismissButton",
+   "iconImageView",
+   "labelsStackView",
+   "subtemberGradientLayer",
+   "subtitleLabel",
+   "titleLabel",
+   "urgencyBadge",
+   "urgencyIcon",
+   "urgencyLabel"
+  ],
+  "methods": [
+   ".cxx_destruct",
+   "dismissTapped",
+   "initWithCoder:",
+   "layoutSubviews"
+  ]
+ },
+ "_TtC6Twitch22TurboUpsellExpandState": {
+  "classMethods": [],
+  "ivars": [
+   "isExpanded"
+  ],
+  "methods": []
+ },
+ "_TtC6Twitch23ACAdOpportunityProvider": {
+  "classMethods": [],
+  "ivars": [],
+  "methods": []
+ },
+ "_TtC6Twitch23ACDisplayAdViewProvider": {
+  "classMethods": [],
+  "ivars": [],
+  "methods": []
+ },
+ "_TtC6Twitch23ChannelSkinsV2ViewModel": {
+  "classMethods": [],
+  "ivars": [
+   "_configuration",
+   "channelSkinsStateManagerSubscription",
+   "stateManager"
+  ],
+  "methods": []
+ },
+ "_TtC6Twitch23TargetedPromoDataSource": {
+  "classMethods": [],
+  "ivars": [
+   "_pubSub",
+   "userID"
+  ],
+  "methods": []
+ },
+ "_TtC6Twitch23TurboUpsellMetadataView": {
+  "classMethods": [],
+  "ivars": [
+   "$__lazy_storage_$_ctaButton",
+   "$__lazy_storage_$_finalView",
+   "$__lazy_storage_$_upsellTextLabel",
+   "_analyticsController",
+   "animationView",
+   "delegate",
+   "upsellSessionID"
+  ],
+  "methods": [
+   ".cxx_destruct",
+   "displayFullTurboUpsellView",
+   "initWithCoder:"
+  ]
+ },
+ "_TtC6Twitch24ACVASTAdExecutorProvider": {
+  "classMethods": [],
+  "ivars": [],
+  "methods": []
+ },
+ "_TtC6Twitch24TurboUpsellTableViewCell": {
+  "classMethods": [],
+  "ivars": [
+   "$__lazy_storage_$_arrowImage",
+   "$__lazy_storage_$_benefitContent",
+   "$__lazy_storage_$_benefitImage",
+   "$__lazy_storage_$_benefitTitle",
+   "$__lazy_storage_$_containerView",
+   "benefit",
+   "delegate",
+   "isExpandable"
+  ],
+  "methods": [
+   ".cxx_destruct",
+   "accessibilityActivate",
+   "canBecomeFocused",
+   "initWithStyle:reuseIdentifier:",
+   "learnMoreAccessibilityAction",
+   "prepareForReuse",
+   "setSelected:animated:",
+   "toggleExpansionAccessibilityAction"
+  ]
+ },
+ "_TtC6Twitch25AdRequestMetadataProvider": {
+  "classMethods": [],
+  "ivars": [
+   "_accountManager",
+   "adProperties",
+   "chromecastManager",
+   "content",
+   "delegate"
+  ],
+  "methods": []
+ },
+ "_TtC6Twitch25TurboUpsellViewController": {
+  "classMethods": [],
+  "ivars": [
+   "$__lazy_storage_$_benefitsViewScrollView",
+   "$__lazy_storage_$_loadingIndicator",
+   "$__lazy_storage_$_overlayView",
+   "$__lazy_storage_$_tableView",
+   "_analyticsController",
+   "_appRouter",
+   "_externalCheckoutLinker",
+   "_externalCheckoutManager",
+   "buttonTitle",
+   "commerceSessionProperties",
+   "didJustPurchase",
+   "errorView",
+   "externalCheckoutManagerToken",
+   "externalCheckoutPresentation",
+   "externalCheckoutRefreshTask",
+   "feedbackGenerator",
+   "offerState",
+   "priceProperties",
+   "riddleStore",
+   "source",
+   "turboInformationTask",
+   "turboManager",
+   "turboManagerToken",
+   "turboProduct",
+   "turboProductID",
+   "turboPurchasePreparer",
+   "turboWebOffer",
+   "upsellHeaderView"
+  ],
+  "methods": [
+   ".cxx_destruct",
+   "numberOfSectionsInTableView:",
+   "preferredFocusEnvironments",
+   "tableView:cellForRowAtIndexPath:",
+   "tableView:heightForHeaderInSection:",
+   "tableView:numberOfRowsInSection:",
+   "viewDidDisappear:",
+   "viewDidLayoutSubviews",
+   "viewDidLoad",
+   "viewWillAppear:"
+  ]
+ },
+ "_TtC6Twitch26ACAnyDisplayAdViewProvider": {
+  "classMethods": [],
+  "ivars": [
+   "provider"
+  ],
+  "methods": []
+ },
+ "_TtC6Twitch26AdCountdownButtonViewModel": {
+  "classMethods": [],
+  "ivars": [
+   "_remainingSeconds"
+  ],
+  "methods": []
+ },
+ "_TtC6Twitch26TurboUpsellTableHeaderView": {
+  "classMethods": [],
+  "ivars": [
+   "$__lazy_storage_$_buyTurboFooterLabel",
+   "$__lazy_storage_$_contentStackView",
+   "$__lazy_storage_$_externalCheckoutButton",
+   "$__lazy_storage_$_iapBuyTurboButton",
+   "$__lazy_storage_$_iapStackView",
+   "$__lazy_storage_$_legalFootnoteContainer",
+   "$__lazy_storage_$_loadingIndicator",
+   "$__lazy_storage_$_purchaseButtonEqualHeightConstraint",
+   "$__lazy_storage_$_purchaseButtonEqualWidthConstraint",
+   "delegate",
+   "gatesExternalCheckoutDuringPurchase",
+   "isExternalCheckoutEnabled",
+   "legalFootnoteHostingController",
+   "mainTurboLabel",
+   "onLegalLinkTapped",
+   "subTurboLabel",
+   "subTurboLabelFreeTrial"
+  ],
+  "methods": [
+   ".cxx_destruct",
+   "dealloc",
+   "externalCheckoutButtonTapped",
+   "iapBuyButtonTapped",
+   "initWithCoder:",
+   "preferredFocusEnvironments"
+  ]
+ },
+ "_TtC6Twitch27HeadlinerCollectionViewCell": {
+  "classMethods": [],
+  "ivars": [
+   "$__lazy_storage_$_headlinerContainerView",
+   "_conditionalConstraints",
+   "state"
+  ],
+  "methods": [
+   ".cxx_destruct",
+   "initWithCoder:",
+   "initWithFrame:"
+  ]
+ },
+ "_TtC6Twitch27HeadlinerFollowingAdManager": {
+  "classMethods": [],
+  "ivars": [
+   "_analyticsController",
+   "adIdentityProvider",
+   "appAnalyticsInfoProvider",
+   "appInfoProvider",
+   "countryProvider",
+   "currentHeadlinerAd",
+   "dataSource",
+   "deviceInfoProvider",
+   "displayAdStateManager",
+   "eligibilityProvider",
+   "firstOpportunityState",
+   "followingLocation",
+   "followingPageLoadState",
+   "hasAtLeastOneFinishedRequest",
+   "hasTrackedAllSourcesLoaded",
+   "isFollowingViewVisible",
+   "isRendered",
+   "isUserEligibleForAnyHeadlinersClosure",
+   "notificationCenter",
+   "opportunityProvider",
+   "privacyInfoProvider",
+   "startDate",
+   "subscriptions",
+   "timeProvider",
+   "userProvider"
+  ],
+  "methods": []
+ },
+ "_TtC6Twitch28ACDisplayAdMetadataRequester": {
+  "classMethods": [],
+  "ivars": [
+   "analytics",
+   "bundle",
+   "downloader",
+   "viewabilityHTMLProvider"
+  ],
+  "methods": []
+ },
+ "_TtC6Twitch28AdEligibilityServerRequester": {
+  "classMethods": [],
+  "ivars": [
+   "_graphQL"
+  ],
+  "methods": []
+ },
+ "_TtC6Twitch28AddEmailUpsellViewController": {
+  "classMethods": [],
+  "ivars": [
+   "$__lazy_storage_$_emailValidityView",
+   "$__lazy_storage_$_loadingView",
+   "$__lazy_storage_$_skipBarButtonItem",
+   "_accountManager",
+   "_analyticsController",
+   "_loginNetworker",
+   "delegate",
+   "emailFieldToButtonSpacer",
+   "emailFormField",
+   "errorToEmailFieldSpacer",
+   "errorView",
+   "location",
+   "passportError",
+   "requestIsInFlight",
+   "scrollableStackContainerView",
+   "submitButton",
+   "subtitleLabel",
+   "titleLabel"
+  ],
+  "methods": [
+   ".cxx_destruct",
+   "dismissKeyboard",
+   "requestAddEmail",
+   "skipButtonTapped",
+   "submitButtonTapped",
+   "viewDidAppear:",
+   "viewDidLoad"
+  ]
+ },
+ "_TtC6Twitch28StreamDisplayAdTimerProvider": {
+  "classMethods": [],
+  "ivars": [
+   "timer"
+  ],
+  "methods": []
+ },
+ "_TtC6Twitch29PromotionChatCalloutViewModel": {
+  "classMethods": [],
+  "ivars": [
+   "_analyticsController",
+   "action",
+   "actionTitle",
+   "analyticsProperties",
+   "analyticsType",
+   "creationDate",
+   "icon",
+   "identifier",
+   "shortTitle",
+   "subtitle",
+   "themeManager",
+   "title"
+  ],
+  "methods": []
+ },
+ "_TtC6Twitch29StreamDisplayAdUIInfoProvider": {
+  "classMethods": [],
+  "ivars": [
+   "liveStreamPlaybackSession"
+  ],
+  "methods": []
+ },
+ "_TtC6Twitch30AnyStreamDisplayUIInfoProvider": {
+  "classMethods": [],
+  "ivars": [
+   "provider"
+  ],
+  "methods": []
+ },
+ "_TtC6Twitch30HeadlinerAdEligibilityProvider": {
+  "classMethods": [],
+  "ivars": [],
+  "methods": []
+ },
+ "_TtC6Twitch31VODMidrollAdvertisementMetadata": {
+  "classMethods": [],
+  "ivars": [
+   "midrollType",
+   "timeslot",
+   "videoIdentifier",
+   "videoType"
+  ],
+  "methods": [
+   ".cxx_destruct",
+   "debugDescription",
+   "hash",
+   "init",
+   "isEqual:"
+  ]
+ },
+ "_TtC6Twitch32LiveMidrollAdvertisementMetadata": {
+  "classMethods": [],
+  "ivars": [
+   "midrollType",
+   "timeslot"
+  ],
+  "methods": [
+   "debugDescription",
+   "hash",
+   "init",
+   "isEqual:"
+  ]
+ },
+ "_TtC6Twitch33DiscoveryFeedVASTAdViewController": {
+  "classMethods": [],
+  "ivars": [
+   "$__lazy_storage_$_backgroundImageView",
+   "$__lazy_storage_$_bottomGradientOverlayView",
+   "$__lazy_storage_$_brandAvatar",
+   "$__lazy_storage_$_descriptionLabel",
+   "$__lazy_storage_$_dsaInfoOverlayView",
+   "$__lazy_storage_$_learnMoreButton",
+   "$__lazy_storage_$_leftPanel",
+   "$__lazy_storage_$_loadingIndicator",
+   "$__lazy_storage_$_muteButton",
+   "$__lazy_storage_$_optionsButton",
+   "$__lazy_storage_$_playPauseButton",
+   "$__lazy_storage_$_rightPanel",
+   "$__lazy_storage_$_titleLabel",
+   "$__lazy_storage_$_topGradientOverlayView",
+   "$__lazy_storage_$_videoControlsPill",
+   "$__lazy_storage_$_videoControlsPillContainer",
+   "_learnMoreButtonConstraints",
+   "_leftPanelConstraints",
+   "_loadingIndicatorConstraints",
+   "_rightPanelConstraints",
+   "_router",
+   "_vastAdConstraints",
+   "_videoControlsPillConstraints",
+   "ad",
+   "application",
+   "autoHideVideoControlsPillContainerDelayedBlock",
+   "backgroundDimmingView",
+   "backgroundView",
+   "contentView",
+   "context",
+   "currentVASTAd",
+   "delegate",
+   "descriptionLabelNumberOfLines",
+   "dsaAdInfoPresenter",
+   "feedLocation",
+   "feedMuteState",
+   "friendlyObstructions",
+   "isDSAModalShown",
+   "learnMoreButtonAnimationWorkItem",
+   "overlayView",
+   "overrideThemeManager",
+   "streamLoudness",
+   "urlController",
+   "videoControlsPillContainerAlpha",
+   "visibilityState"
+  ],
+  "methods": [
+   ".cxx_destruct",
+   "clickThrough",
+   "dealloc",
+   "descriptionLabelTapped",
+   "handlePlayPause",
+   "muteButtonTapped",
+   "optionsButtonTapped",
+   "presentDSAModal",
+   "singleTapRegistered:",
+   "viewDidDisappear:",
+   "viewDidLayoutSubviews",
+   "viewDidLoad"
+  ]
+ },
+ "_TtC6Twitch33VASTAdExecutorSpadeEventSpamGuard": {
+  "classMethods": [],
+  "ivars": [
+   "_analyticsController",
+   "delegate",
+   "spamState"
+  ],
+  "methods": []
+ },
+ "_TtC6Twitch34StreamDisplayAdEligibilityProvider": {
+  "classMethods": [],
+  "ivars": [
+   "supportedFormats"
+  ],
+  "methods": []
+ },
+ "_TtC6Twitch35BrowseDisplayAdStateManagerProvider": {
+  "classMethods": [],
+  "ivars": [],
+  "methods": []
+ },
+ "_TtC6Twitch35TurboAppStartUpsellFrequencyManager": {
+  "classMethods": [],
+  "ivars": [
+   "maxDaysSinceFMP",
+   "maxDismissals",
+   "minDaysBetweenDisplays"
+  ],
+  "methods": []
+ },
+ "_TtC6Twitch36DiscoveryFeedDisplayAdViewController": {
+  "classMethods": [],
+  "ivars": [
+   "$__lazy_storage_$_blurOverlayView",
+   "$__lazy_storage_$_bottomGradientOverlayView",
+   "$__lazy_storage_$_bottomPanel",
+   "$__lazy_storage_$_descriptionLabel",
+   "$__lazy_storage_$_dsaInfoOverlayView",
+   "$__lazy_storage_$_learnMoreButton",
+   "$__lazy_storage_$_titleLabel",
+   "$__lazy_storage_$_topGradientOverlayView",
+   "_analyticsController",
+   "_bottomPanelConstraints",
+   "_displayAdConstraints",
+   "_learnMoreButtonConstraints",
+   "ad",
+   "application",
+   "backgroundView",
+   "contentView",
+   "context",
+   "currentDisplayAd",
+   "delegate",
+   "descriptionLabelNumberOfLines",
+   "dsaAdInfoPresenter",
+   "overlayView",
+   "overrideThemeManager",
+   "urlController"
+  ],
+  "methods": [
+   ".cxx_destruct",
+   "clickThrough",
+   "dealloc",
+   "descriptionLabelTapped",
+   "dsaInfoOverlayViewTapped",
+   "viewDidAppear:",
+   "viewDidLayoutSubviews",
+   "viewDidLoad"
+  ]
+ },
+ "_TtC6Twitch42PromotionChatCalloutExpandedViewController": {
+  "classMethods": [],
+  "ivars": [
+   "$__lazy_storage_$_actionButton",
+   "$__lazy_storage_$_dismissButton",
+   "$__lazy_storage_$_permanentDismissCheckBox",
+   "$__lazy_storage_$_permanentDismissTextLabel",
+   "actionsStackView",
+   "backgroundView",
+   "callout",
+   "permanentDismissStackView",
+   "promotion"
+  ],
+  "methods": [
+   ".cxx_destruct",
+   "didTapActionButton",
+   "didTapDismissButton",
+   "didTapPermanentDismissCheckBox",
+   "viewDidLoad"
+  ]
+ },
+ "_TtC6Twitch49ACAdPodCountdownAccessibilityNotificationProvider": {
+  "classMethods": [],
+  "ivars": [
+   "frequencyInSeconds",
+   "lastNotificationPlaybackPositionInSeconds",
+   "notificationFormat",
+   "playbackPositionTimeStamps",
+   "totalDuration"
+  ],
+  "methods": []
+ },
+ "fragment AdSettingsFragment": [
+  "fragment AdSettingsFragment on User { __typename adProperties { __typename maxAdBreakLength disablePrerollsAbility { __typename hasDisablePrerollsAbilityAccess hasDisablePrerollsAbilityEnabled hasDisablePrerollsNotificationsEnabled disablePrerollsTimeEarned { __typename midrollLengthSeconds prerollFreeTimeSeconds } } } }"
+ ],
+ "fragment ChannelSkinImageAssetFragment": [
+  "fragment ChannelSkinImageAssetFragment on ImageAsset { __typename lightModeURL darkModeURL }"
+ ],
+ "fragment CreatorLedPromoActivationFields": [
+  "fragment CreatorLedPromoActivationFields on CreatorPromotionActivation {\n    endsAt\n  }"
+ ],
+ "fragment CreatorPromotionActivationFragment": [
+  "fragment CreatorPromotionActivationFragment on CreatorPromotionActivation { __typename endsAt }"
+ ],
+ "fragment TargetedPromotionOfferFields": [
+  "fragment TargetedPromotionOfferFields on Offer {\n    id\n    tplr\n    platform\n    eligibility {\n      benefitsStartAt\n      isEligible\n      promotionInstance {\n        id\n      }\n    }\n    tagBindings {\n      key\n      value\n    }\n    giftType\n    listing {\n      chargeModel {\n        internal {\n          previewPrice {\n            id\n            currency\n            exponent\n            isTaxInclusive\n            productPricing {\n              __typename\n              ... on FixedPricing {\n                price\n                tax\n                total\n                discount {\n                  price\n                  tax\n                  total\n                }\n              }\n              ... on RangedPricing {\n                minimum\n                maximum\n                presetAmounts {\n                  amountList\n                  defaultAmount\n                }\n              }\n            }\n          }\n          plan {\n            interval {\n              duration\n              unit\n            }\n            renewalPolicy\n          }\n        }\n      }\n    }\n    promotion {\n      id\n      name\n      promoDisplay {\n        discountPercent\n        discountType\n      }\n      eligibilityFilters {\n        value\n      }\n      priority\n      promoType\n      endAt\n    }\n    quantity {\n      min\n      max\n    }\n  }"
+ ],
+ "query AdIdentity": [
+  "query AdIdentity($adIdentityInput: AdIdentityInput) { adIdentity(adIdentityInput: $adIdentityInput) { __typename advertiserName payerName } }"
+ ],
+ "query AdProperties": [
+  "query AdProperties($channelID: ID!, $includeIsParticipatingDJ: Boolean = false) { user(id: $channelID) { __typename adProperties { __typename hasPostrollsDisabled hasPrerollsDisabled hasVodAdsEnabled vodArchiveMidrolls vodArchiveMidrollsBreakLength vodArchiveMidrollsFrequency hasTurboDisabled requiredAge } roles { __typename ...UserRolesFragment } } requestInfo { __typename countryCode ipAddress } }"
+ ],
+ "query AdSettings": [
+  "query AdSettings($channelID: ID!) { user(id: $channelID) { __typename ...AdSettingsFragment } }"
+ ],
+ "query ChannelSharedPromotionOptOut": [
+  "query ChannelSharedPromotionOptOut($channelID: ID!) { user(id: $channelID) { __typename settings { __typename creatorMonetizationSettings { __typename hasSharedPromotions } } } }"
+ ],
+ "query ChannelSkin": [
+  "query ChannelSkin($channelID: ID!, $sponsorshipsParams: SponsorshipsParams!) { channel(id: $channelID) { __typename id sponsorships(sponsorshipsParams: $sponsorshipsParams) { __typename channelSkin { __typename activation { __typename id version } activationProgression campaign campaignInstance { __typename id displayRef clickRef transparencyInfo { __typename version advertiserIDNS campaignIDNS adIDValue creativeIDValue adProgramIDValue slotName geoCode selectionSignals { __typename isShownBasedOffUserDsaContext isShownBasedOffUserDsaLocation dsaPastActivity } } } advertiser { __typename name ctaMessage ctaURL imageAsset { __typename ...ChannelSkinImageAssetFragment } iconBackgroundColorHexCode } placements { __typename location assetPosition backgroundType colorHexCode iconBackgroundColorHexCode } } } } }"
+ ],
+ "query ChannelSkins": [
+  "query ChannelSkins($channelID: ID!, $sponsorshipsParams: SponsorshipsParams) {\n    channel(id: $channelID) {\n      id\n      sponsorships(sponsorshipsParams: $sponsorshipsParams) {\n        channelSkin {\n          name\n          campaign\n          activationProgression\n          nextDisableAt\n          adsAudiencePolicy {\n            shouldShowToTurbo\n            shouldShowToChannelSubscriber\n          }\n          activation {\n            id\n            version\n          }\n          advertiser {\n            ctaMessage\n            ctaURL\n          }\n          placements {\n            location\n            assetPosition\n            backgroundType\n            colorHexCode\n            iconBackgroundColorHexCode\n            imageAsset {\n              lightModeURL\n              darkModeURL\n            }\n          }\n          campaignInstance {\n            id\n            displayRef\n            clickRef\n            advertiser {\n              name\n              colorHexCode\n              imageAsset {\n                lightModeURL\n                darkModeURL\n              }\n            }\n            transparencyInfo {\n              adIDValue\n              adProgramIDValue\n              creativeIDValue\n              slotName\n              version\n              advertiserIDNS\n              campaignIDNS\n              geoCode\n              selectionSignals {\n                isShownBasedOffUserDsaContext\n                isShownBasedOffUserDsaLocation\n                dsaPastActivity\n              }\n            }\n            directSponsorshipTransparency {\n              selectionSignals {\n                isShownBasedOffUserDsaContext\n                isShownBasedOffUserDsaLocation\n                dsaPastActivity\n              }\n            }\n          }\n        }\n      }\n    }\n    user(id: $channelID) {\n      id\n      displayName\n      profileImageURL(width: 70)\n      login\n      primaryColorHex\n      stream {\n        id\n        game {\n          id\n          displayName\n        }\n      }\n    }\n    currentUser {\n      id\n    }\n    requestInfo {\n      countryCodeAlpha2\n    }\n  }"
+ ],
+ "query ChatLineSubsOnlyUpsellUserSubscriptionProducts": [
+  "query ChatLineSubsOnlyUpsellUserSubscriptionProducts($channelLogin: String!) {\n    user(login: $channelLogin) {\n      id\n      subscriptionProducts {\n        id\n        url\n      }\n    }\n  }"
+ ],
+ "query CreatorLedPromoStatus": [
+  "query CreatorLedPromoStatus($channelID: ID!) {\n    user(id: $channelID) {\n      id\n      channel {\n        id\n        creatorPromotion {\n          currentActivation {\n            ...CreatorLedPromoActivationFields\n          }\n        }\n      }\n    }\n  }"
+ ],
+ "query CreatorPromotionQuery": [
+  "query CreatorPromotionQuery($channelID: ID!) { user(id: $channelID) { __typename channel { __typename creatorPromotion { __typename currentActivation { __typename endsAt } } } } }"
+ ],
+ "query TargetedPromotionOffer": [
+  "query TargetedPromotionOffer($channelID: ID, $platform: OfferPlatform!) {\n    user(id: $channelID) {\n      id\n      displayName\n      subscriptionProducts {\n        id\n        tier\n        offers(platform: $platform) {\n          # Selected here as well as in the fragment: the gql lint rule that\n          # requires an id wherever one is available does not resolve\n          # same-document fragment spreads, and satisfying it in the code beats\n          # banking a suppression.\n          id\n          ...TargetedPromotionOfferFields\n        }\n      }\n    }\n  }"
+ ],
+ "query TurboUpsellButton": [
+  "query TurboUpsellButton($platform: OfferPlatform!) {\n    subscriptionProduct(productName: \"turbo\") {\n      id\n      self {\n        benefit {\n          id\n        }\n      }\n      offers(platform: $platform) {\n        id\n        eligibility {\n          isEligible\n        }\n        listing {\n          chargeModel {\n            internal {\n              previewPrice {\n                id\n                productPricing {\n                  __typename\n                  ... on FixedPricing {\n                    total\n                    discount {\n                      total\n                    }\n                  }\n                }\n              }\n            }\n          }\n        }\n        promotion {\n          id\n          promoDisplay {\n            discountPercent\n          }\n          eligibilityFilters {\n            value\n          }\n        }\n      }\n    }\n  }"
+ ]
+}

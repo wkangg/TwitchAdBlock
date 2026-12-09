@@ -9,15 +9,17 @@ Audits (exit 1 if any fails):
   2. Optional ivars: the ivars the tweak sets to nil are still Optional in Swift.
   3. Strings: the GQL operations, JSON keys and Swift runtime imports the tweak matches are still there.
   4. New ad code: no ad-related class or GQL operation that isn't in tools/known-ad-names.txt.
-  5. Built dylib: when the input is a patched IPA with TwitchAdBlock.dylib (or --dylib is given, a .dylib
+  5. Changed ad code: the known names' methods and ivars (classes) or text (GQL) match the fingerprints in
+     tools/known-ad-fingerprints.json. After reviewing a change, accept it with --update.
+  6. Built dylib: when the input is a patched IPA with TwitchAdBlock.dylib (or --dylib is given, a .dylib
      or .deb), it contains every hook target and ivar from the current source, so it isn't a stale build.
 """
-import argparse, glob, io, os, plistlib, re, sys, tarfile, time, zipfile
+import argparse, difflib, glob, io, json, os, plistlib, re, sys, tarfile, time, zipfile
 TOOLS = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, TOOLS)
 from objcdump import MachO
 from fields import records
-from gql import names as gql_names
+from gql import docs as gql_docs, names as gql_names
 
 REPO = os.path.dirname(TOOLS)
 
@@ -110,6 +112,8 @@ def main():
     ap.add_argument('app', help='decrypted Twitch .ipa (patched or not), Payload/Twitch.app, or a folder with Payload/')
     ap.add_argument('--dylib', help='a built TwitchAdBlock.dylib or .deb to check against the source')
     ap.add_argument('-v', '--verbose', action='store_true', help='print every check, not only problems')
+    ap.add_argument('--update', action='store_true',
+                    help='write this build\'s fingerprints of the known ad names (after reviewing audit 5)')
     args = ap.parse_args()
     t0 = time.monotonic()
     app = App(args.app)
@@ -219,7 +223,52 @@ def main():
     gone = sorted(known - ad)
     if gone: print('Listed in known-ad-names.txt but not in this build: ' + ', '.join(gone))
 
-    # 5. Built dylib
+    # 5. Changed ad code
+    by_name = {}
+    for c in classes.values(): by_name[PRIVATE_HASH.sub('', c['name'])] = c
+    texts = {}
+    for blob in (data['main.jsbundle'], data['Frameworks/TwitchGraphQLAPI.framework/TwitchGraphQLAPI'],
+                 machos['Twitch'].d):
+        for k, v in gql_docs(blob).items():
+            if k in known: texts.setdefault(k, set()).update(t.decode('utf-8', 'replace') for t in v)
+    current = {}
+    for name in sorted(known & ad):
+        if name in texts: current[name] = sorted(texts[name])
+        elif name in by_name:
+            current[name] = {k: sorted(by_name[name][k]) for k in ('ivars', 'methods', 'classMethods')}
+    prints_path = os.path.join(TOOLS, 'known-ad-fingerprints.json')
+    try:
+        with io.open(prints_path, encoding='utf-8') as f: stored = json.load(f)
+    except FileNotFoundError: stored = {}
+    if args.update:
+        stored.update(current)  # names gone from this build keep their old fingerprint
+        stored = {k: v for k, v in stored.items() if k in known}
+        with io.open(prints_path, 'w', encoding='utf-8', newline='\n') as f:
+            json.dump(stored, f, indent=1, sort_keys=True, ensure_ascii=False); f.write('\n')
+        print('Wrote %d fingerprints to tools/known-ad-fingerprints.json' % len(stored))
+    for name, now in current.items():
+        was = stored.get(name)
+        if was is None:
+            fail('5. changed ad code', '%s has no fingerprint (run with --update)' % name)
+        elif was == now: ok('%s unchanged' % name)
+        elif isinstance(now, dict):
+            diff = []
+            for k in now:
+                added, removed = set(now[k]) - set(was.get(k, [])), set(was.get(k, [])) - set(now[k])
+                if added: diff.append('%s +%s' % (k, sorted(added)))
+                if removed: diff.append('%s -%s' % (k, sorted(removed)))
+            fail('5. changed ad code', '%s: %s' % (name, ', '.join(diff)))
+        else:
+            words = lambda t: ' '.join(t).replace('{', ' { ').replace('}', ' } ').split()
+            old, new, changes = words(was), words(now), []
+            for tag, i1, i2, j1, j2 in difflib.SequenceMatcher(None, old, new, autojunk=False).get_opcodes():
+                removed, added = ' '.join(old[i1:i2]), ' '.join(new[j1:j2])
+                if tag == 'delete': changes.append('-' + removed)
+                elif tag == 'insert': changes.append('+' + added)
+                elif tag == 'replace': changes.append('-%s +%s' % (removed, added))
+            fail('5. changed ad code', '%s: %s' % (name, '; '.join(changes)[:600]))
+
+    # 6. Built dylib
     dylib, where = None, None
     if args.dylib:
         where = os.path.basename(args.dylib)
@@ -238,7 +287,7 @@ def main():
         if not (where.endswith('.dylib') and where.startswith('Frameworks/')): needed -= sideload
         for s in sorted(needed):
             if s.encode() in dylib: ok('%s in the dylib' % s)
-            else: fail('5. built dylib', '%s is in src/ but not in %s (stale build?)' % (s, where))
+            else: fail('6. built dylib', '%s is in src/ but not in %s (stale build?)' % (s, where))
 
     print('Checked %d hook targets, %d optional ivars, %d strings, %d ad names%s in %.1f s' % (
         n_checked, len(sum(OPTIONAL, [])), sum(map(len, STRINGS.values())), len(ad),

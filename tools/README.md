@@ -21,9 +21,15 @@ and a summary (`-v` prints every check) and exits 1 if any audit fails:
 2. **Optional ivars.** The ivars the tweak sets to nil are still `Optional` in Swift (`OPTIONAL`).
 3. **Strings.** The GQL operations, JSON keys and Swift runtime imports the tweak matches (`STRINGS`).
 4. **New ad code.** Every ObjC/Swift class and GQL operation whose name looks ad-related (`AD_NAME`) is
-   listed in `known-ad-names.txt`. A new one fails until someone looks at what it does and adds it.
+   listed in `known-ad-names.txt`. A new one fails until someone looks at what it does and adds it
+   (then run `--update` to fingerprint it).
    Names listed there but gone from the build are printed, not failed.
-5. **Built dylib.** In a patched IPA (`Frameworks/TwitchAdBlock.dylib`) or with `--dylib` (a `.dylib`
+5. **Changed ad code.** For each known name, the class's ObjC-visible methods and ivars, or the GQL
+   operation's full text, match `known-ad-fingerprints.json`. Changes are listed (`methods +[…]`,
+   `-old +new` words for a query). After reviewing them, accept with `--update`, which rewrites the
+   fingerprints from the build given, and commit the JSON with the version bump. Swift-only methods
+   aren't visible, so a class can change without showing here.
+6. **Built dylib.** In a patched IPA (`Frameworks/TwitchAdBlock.dylib`) or with `--dylib` (a `.dylib`
    or `.deb`): every hooked class and selector, looked-up class and ivar name in `src/` appears in the
    binary, so a stale build is caught. `Sideloaded.x` is required only in a patched IPA.
 
