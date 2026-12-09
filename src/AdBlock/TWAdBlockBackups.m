@@ -310,9 +310,14 @@ NSString *const TWAdBlockBackupRequestKey = @"TWAdBlockBackupRequest";
                                             backup ? backup.stateDescription
                                                    : [NSString stringWithFormat:@"playlist failed (%ld)",
                                                                                 (long)status]);
-                               // A new token next time: a backup with ads keeps its own pod
-                               [self.backupMasters
-                                   removeObjectForKey:[self keyForChannel:info.channel type:type]];
+                               // A backup with ads keeps its token, so a later poll re-reads the
+                               // same session and gets it once its ad is over. ryanbr's vaft
+                               // (68.5.116): every new token is a new viewer session Twitch can
+                               // give an ad of its own, so new tokens kept finding ads. A failed
+                               // playlist (e.g. an expired token) gets a new token next time
+                               if (!backup)
+                                 [self.backupMasters
+                                     removeObjectForKey:[self keyForChannel:info.channel type:type]];
                                if ([self.lastCleanType[info.channel] isEqualToString:type])
                                  [self.lastCleanType removeObjectForKey:info.channel];
                                return next();
