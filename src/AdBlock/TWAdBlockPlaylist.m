@@ -181,10 +181,24 @@ BOOL TWAdBlockHasAdMarkers(NSString *text) {
          [text containsString:@"#EXT-X-CUE-OUT"];
 }
 
+// A break is on: a break range, or a segment the parser counts as an ad (Twitch can drop the range
+// while the ad's segments are still listed). Not twitch-trigger or twitch-maf-ad, which are on
+// clean polls too. A prefetch hint can point at an ad before anything else shows it (vaft)
+static BOOL hasBreak(NSString *text) {
+  if ([text containsString:@"twitch-stitched"] || [text containsString:@"#EXT-X-CUE-OUT"]) return YES;
+  for (NSString *line in lines(text)) {
+    if ([line hasPrefix:@"#EXTINF:"] && ![line hasSuffix:@",live"]) return YES;
+    BOOL hint = [line hasPrefix:@"#EXT-X-TWITCH-PREFETCH:"] || [line hasPrefix:@"#EXT-X-PRELOAD-HINT:"];
+    if (line.length && (hint || ![line hasPrefix:@"#"]) && isAdSegmentURL(line)) return YES;
+  }
+  return NO;
+}
+
 NSString *TWAdBlockCleanPlaylist(NSString *text, NSInteger sequence) {
   // vaft: no low-latency prefetch during ads, or the player can fetch and show ad segments the
-  // playlist doesn't list yet
-  BOOL dropPrefetch = TWAdBlockHasAdMarkers(text);
+  // playlist doesn't list yet. Only during a break: twitch-trigger is on every live playlist, and
+  // dropping prefetch on all of them turned low latency off for every stream
+  BOOL dropPrefetch = hasBreak(text);
   NSMutableArray *output = [NSMutableArray array];
   for (NSString *line in lines(text)) {
     if (isAdDateRange(line)) continue;
