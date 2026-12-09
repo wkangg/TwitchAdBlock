@@ -2,6 +2,8 @@
 #import "Log/TWAdBlockLog.h"
 #import "TWAdBlockPlaylist.h"
 
+extern NSUserDefaults *tweakDefaults;
+
 // The app's own token query (Twitch 31.x, PrefetchPlaybackAccessToken), sent as full text
 static NSString *const kTokenQuery =
     @"query PrefetchPlaybackAccessToken($login: String!, $playerType: String!, $platform: String!) {\n"
@@ -35,6 +37,29 @@ static const NSTimeInterval kBackupLifetime = 5 * 60;
 static const NSTimeInterval kRequestTimeout = 1.5;
 // How long a poll that finds no backup may serve the last clean one again instead of the ads
 static const NSTimeInterval kStaleBackupLifetime = 10;
+
+// ryanbr vaft 68.5.126: backup tokens asked for as a signed-out viewer. Signed in, every backup
+// carried the account's ad break after break; signed out, a clean full-quality backup came at once.
+// Only the app's identity headers are kept (no Authorization, Cookie or session ID), with a device
+// ID of its own for the launch, like a real signed-out viewer has
+static NSDictionary<NSString *, NSString *> *signedOutHeaders(NSDictionary<NSString *, NSString *> *headers) {
+  static NSString *deviceID;
+  static dispatch_once_t once;
+  dispatch_once(&once, ^{
+    deviceID = [[NSUUID UUID].UUIDString stringByReplacingOccurrencesOfString:@"-" withString:@""]
+                   .lowercaseString;
+  });
+  NSArray *keep = @[
+    @"client-id", @"client-version", @"x-app-version", @"user-agent", @"accept-language",
+    @"api-consumer-type"
+  ];
+  NSMutableDictionary *result = [NSMutableDictionary dictionary];
+  [headers enumerateKeysAndObjectsUsingBlock:^(NSString *name, NSString *value, BOOL *stop) {
+    if ([keep containsObject:name.lowercaseString]) result[name] = value;
+  }];
+  result[@"X-Device-Id"] = deviceID;
+  return result;
+}
 
 static NSString *channelForMaster(NSURL *URL) {
   if (![URL.host isEqualToString:@"usher.ttvnw.net"]) return nil;
@@ -423,10 +448,11 @@ NSString *const TWAdBlockBackupRequestKey = @"TWAdBlockBackupRequest";
     TWAdBlockLog(@"BACKUP %@: %@", channel, headers ? @"no master URL" : @"no token headers yet");
     return completion(nil);
   }
+  BOOL signedOut = [tweakDefaults boolForKey:@"TWAdBlockSignedOutBackups"];
   NSMutableURLRequest *request =
       [NSMutableURLRequest requestWithURL:[NSURL URLWithString:@"https://gql.twitch.tv/gql"]];
   request.HTTPMethod = @"POST";
-  request.allHTTPHeaderFields = headers;
+  request.allHTTPHeaderFields = signedOut ? signedOutHeaders(headers) : headers;
   [request setValue:@"application/json" forHTTPHeaderField:@"Content-Type"];
   request.HTTPBody = [NSJSONSerialization dataWithJSONObject:@{
     @"operationName" : @"PrefetchPlaybackAccessToken",
@@ -448,7 +474,8 @@ NSString *const TWAdBlockBackupRequestKey = @"TWAdBlockBackupRequest";
         if (![token isKindOfClass:NSDictionary.class] || ![token[@"value"] isKindOfClass:NSString.class] ||
             ![token[@"signature"] isKindOfClass:NSString.class]) {
           NSString *body = data ? [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding] : @"";
-          TWAdBlockLog(@"BACKUP %@ %@: token failed (%ld) %@", channel, type, (long)status,
+          TWAdBlockLog(@"BACKUP %@ %@: %@token failed (%ld) %@", channel, type,
+                       signedOut ? @"signed-out " : @"", (long)status,
                        body.length > 300 ? [body substringToIndex:300] : body);
           return completion(nil);
         }

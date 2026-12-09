@@ -9,6 +9,7 @@ extern NSUserDefaults *tweakDefaults;
 static NSString *const kEnabledKey = @"TWAdBlockEnabled";
 static NSString *const kHidePromotionsKey = @"TWAdBlockHidePromotions";
 static NSString *const kDebugLogKey = @"TWAdBlockDebugLog";
+static NSString *const kSignedOutBackupsKey = @"TWAdBlockSignedOutBackups";
 
 @implementation TWAdBlockSettingsViewController
 - (void)viewDidLoad {
@@ -19,7 +20,7 @@ static NSString *const kDebugLogKey = @"TWAdBlockDebugLog";
   return 3;
 }
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
-  return section == 2 ? 2 : 1;
+  return section == 1 ? 1 : 2;
 }
 - (UITableViewCell *)switchCellWithTitle:(NSString *)title key:(NSString *)key {
   UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault
@@ -37,6 +38,8 @@ static NSString *const kDebugLogKey = @"TWAdBlockDebugLog";
 }
 - (UITableViewCell *)tableView:(UITableView *)tableView
          cellForRowAtIndexPath:(NSIndexPath *)indexPath {
+  if (indexPath.section == 0 && indexPath.row == 1)
+    return [self switchCellWithTitle:@"Signed-Out Backup Streams" key:kSignedOutBackupsKey];
   if (indexPath.section == 0)
     return [self switchCellWithTitle:LOC(@"settings.adblock.title", @"Ad Block") key:kEnabledKey];
   if (indexPath.section == 1)
@@ -51,7 +54,10 @@ static NSString *const kDebugLogKey = @"TWAdBlockDebugLog";
 }
 - (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {
   if (section == 0)
-    return LOC(@"settings.adblock.footer", @"Choose whether or not you want to block ads");
+    return [LOC(@"settings.adblock.footer", @"Choose whether or not you want to block ads")
+        stringByAppendingString:@"\n\nSigned-out backup streams: during an ad, request the "
+                                @"replacement stream as a signed-out viewer. Backups requested "
+                                @"with your account usually carry the same ad."];
   if (section == 1)
     return LOC(@"settings.hidepromotions.footer",
                @"Hides sponsor banners under the player and the \"Try Ad-Free\" Turbo button");
