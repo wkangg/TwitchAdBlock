@@ -57,6 +57,7 @@ static BOOL isAdDateRange(NSString *line) {
   playlist->_liveSequence = NSNotFound;
   BOOL firstSegmentLive = NO;
   NSDate *pendingDate;
+  NSDate *nextDate;
   NSMutableArray<NSString *> *adSegmentURLs = [NSMutableArray array];
   NSString *pendingTitle;
   for (NSString *line in lines(text)) {
@@ -73,12 +74,15 @@ static BOOL isAdDateRange(NSString *line) {
       pendingTitle = nil;
     } else if ([line hasPrefix:@"#EXT-X-PROGRAM-DATE-TIME:"]) {
       pendingDate = parseDate([line substringFromIndex:25]);
+      nextDate = pendingDate;
     } else if ([line hasPrefix:@"#EXTINF:"]) {
       NSString *info = [line substringFromIndex:8];
       NSRange comma = [info rangeOfString:@","];
       pendingTitle = comma.location == NSNotFound ? @"" : [info substringFromIndex:comma.location + 1];
       if (!playlist->_firstSegmentDate) playlist->_firstSegmentDate = pendingDate;
-      playlist->_lastSegmentDate = pendingDate;
+      // A segment without a date of its own follows on from the one before
+      playlist->_lastSegmentDate = nextDate;
+      nextDate = [nextDate dateByAddingTimeInterval:info.doubleValue];
     } else if ([line hasPrefix:@"#EXT-X-MEDIA-SEQUENCE:"]) {
       playlist->_sequence = [line substringFromIndex:22].integerValue;
     } else if ([line hasPrefix:@"#EXT-X-TWITCH-LIVE-SEQUENCE:"]) {
