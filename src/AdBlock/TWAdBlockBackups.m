@@ -170,7 +170,8 @@ NSString *const TWAdBlockBackupRequestKey = @"TWAdBlockBackupRequest";
         componentsJoinedByString:@","];
     NSString *source = isToken ? @"token request" : @"other GQL request";
     NSString *logged = [NSString stringWithFormat:@"%@ [%@]", source, names];
-    if (![self.loggedHeaderSets containsObject:logged]) {
+    // Only marked as logged when the log is on, so turning it on later still shows every set
+    if (TWAdBlockLogEnabled() && ![self.loggedHeaderSets containsObject:logged]) {
       [self.loggedHeaderSets addObject:logged];
       TWAdBlockLog(@"BACKUP token headers captured from %@", logged);
     }
