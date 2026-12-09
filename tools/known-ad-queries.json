@@ -1,0 +1,50 @@
+{
+ "fragment AdSettingsFragment": [
+  "fragment AdSettingsFragment on User { __typename adProperties { __typename maxAdBreakLength disablePrerollsAbility { __typename hasDisablePrerollsAbilityAccess hasDisablePrerollsAbilityEnabled hasDisablePrerollsNotificationsEnabled disablePrerollsTimeEarned { __typename midrollLengthSeconds prerollFreeTimeSeconds } } } }"
+ ],
+ "fragment ChannelSkinImageAssetFragment": [
+  "fragment ChannelSkinImageAssetFragment on ImageAsset { __typename lightModeURL darkModeURL }"
+ ],
+ "fragment CreatorLedPromoActivationFields": [
+  "fragment CreatorLedPromoActivationFields on CreatorPromotionActivation {\n    endsAt\n  }"
+ ],
+ "fragment CreatorPromotionActivationFragment": [
+  "fragment CreatorPromotionActivationFragment on CreatorPromotionActivation { __typename endsAt }"
+ ],
+ "fragment TargetedPromotionOfferFields": [
+  "fragment TargetedPromotionOfferFields on Offer {\n    id\n    tplr\n    platform\n    eligibility {\n      benefitsStartAt\n      isEligible\n      promotionInstance {\n        id\n      }\n    }\n    tagBindings {\n      key\n      value\n    }\n    giftType\n    listing {\n      chargeModel {\n        internal {\n          previewPrice {\n            id\n            currency\n            exponent\n            isTaxInclusive\n            productPricing {\n              __typename\n              ... on FixedPricing {\n                price\n                tax\n                total\n                discount {\n                  price\n                  tax\n                  total\n                }\n              }\n              ... on RangedPricing {\n                minimum\n                maximum\n                presetAmounts {\n                  amountList\n                  defaultAmount\n                }\n              }\n            }\n          }\n          plan {\n            interval {\n              duration\n              unit\n            }\n            renewalPolicy\n          }\n        }\n      }\n    }\n    promotion {\n      id\n      name\n      promoDisplay {\n        discountPercent\n        discountType\n      }\n      eligibilityFilters {\n        value\n      }\n      priority\n      promoType\n      endAt\n    }\n    quantity {\n      min\n      max\n    }\n  }"
+ ],
+ "query AdIdentity": [
+  "query AdIdentity($adIdentityInput: AdIdentityInput) { adIdentity(adIdentityInput: $adIdentityInput) { __typename advertiserName payerName } }"
+ ],
+ "query AdProperties": [
+  "query AdProperties($channelID: ID!, $includeIsParticipatingDJ: Boolean = false) { user(id: $channelID) { __typename adProperties { __typename hasPostrollsDisabled hasPrerollsDisabled hasVodAdsEnabled vodArchiveMidrolls vodArchiveMidrollsBreakLength vodArchiveMidrollsFrequency hasTurboDisabled requiredAge } roles { __typename ...UserRolesFragment } } requestInfo { __typename countryCode ipAddress } }"
+ ],
+ "query AdSettings": [
+  "query AdSettings($channelID: ID!) { user(id: $channelID) { __typename ...AdSettingsFragment } }"
+ ],
+ "query ChannelSharedPromotionOptOut": [
+  "query ChannelSharedPromotionOptOut($channelID: ID!) { user(id: $channelID) { __typename settings { __typename creatorMonetizationSettings { __typename hasSharedPromotions } } } }"
+ ],
+ "query ChannelSkin": [
+  "query ChannelSkin($channelID: ID!, $sponsorshipsParams: SponsorshipsParams!) { channel(id: $channelID) { __typename id sponsorships(sponsorshipsParams: $sponsorshipsParams) { __typename channelSkin { __typename activation { __typename id version } activationProgression campaign campaignInstance { __typename id displayRef clickRef transparencyInfo { __typename version advertiserIDNS campaignIDNS adIDValue creativeIDValue adProgramIDValue slotName geoCode selectionSignals { __typename isShownBasedOffUserDsaContext isShownBasedOffUserDsaLocation dsaPastActivity } } } advertiser { __typename name ctaMessage ctaURL imageAsset { __typename ...ChannelSkinImageAssetFragment } iconBackgroundColorHexCode } placements { __typename location assetPosition backgroundType colorHexCode iconBackgroundColorHexCode } } } } }"
+ ],
+ "query ChannelSkins": [
+  "query ChannelSkins($channelID: ID!, $sponsorshipsParams: SponsorshipsParams) {\n    channel(id: $channelID) {\n      id\n      sponsorships(sponsorshipsParams: $sponsorshipsParams) {\n        channelSkin {\n          name\n          campaign\n          activationProgression\n          nextDisableAt\n          adsAudiencePolicy {\n            shouldShowToTurbo\n            shouldShowToChannelSubscriber\n          }\n          activation {\n            id\n            version\n          }\n          advertiser {\n            ctaMessage\n            ctaURL\n          }\n          placements {\n            location\n            assetPosition\n            backgroundType\n            colorHexCode\n            iconBackgroundColorHexCode\n            imageAsset {\n              lightModeURL\n              darkModeURL\n            }\n          }\n          campaignInstance {\n            id\n            displayRef\n            clickRef\n            advertiser {\n              name\n              colorHexCode\n              imageAsset {\n                lightModeURL\n                darkModeURL\n              }\n            }\n            transparencyInfo {\n              adIDValue\n              adProgramIDValue\n              creativeIDValue\n              slotName\n              version\n              advertiserIDNS\n              campaignIDNS\n              geoCode\n              selectionSignals {\n                isShownBasedOffUserDsaContext\n                isShownBasedOffUserDsaLocation\n                dsaPastActivity\n              }\n            }\n            directSponsorshipTransparency {\n              selectionSignals {\n                isShownBasedOffUserDsaContext\n                isShownBasedOffUserDsaLocation\n                dsaPastActivity\n              }\n            }\n          }\n        }\n      }\n    }\n    user(id: $channelID) {\n      id\n      displayName\n      profileImageURL(width: 70)\n      login\n      primaryColorHex\n      stream {\n        id\n        game {\n          id\n          displayName\n        }\n      }\n    }\n    currentUser {\n      id\n    }\n    requestInfo {\n      countryCodeAlpha2\n    }\n  }"
+ ],
+ "query ChatLineSubsOnlyUpsellUserSubscriptionProducts": [
+  "query ChatLineSubsOnlyUpsellUserSubscriptionProducts($channelLogin: String!) {\n    user(login: $channelLogin) {\n      id\n      subscriptionProducts {\n        id\n        url\n      }\n    }\n  }"
+ ],
+ "query CreatorLedPromoStatus": [
+  "query CreatorLedPromoStatus($channelID: ID!) {\n    user(id: $channelID) {\n      id\n      channel {\n        id\n        creatorPromotion {\n          currentActivation {\n            ...CreatorLedPromoActivationFields\n          }\n        }\n      }\n    }\n  }"
+ ],
+ "query CreatorPromotionQuery": [
+  "query CreatorPromotionQuery($channelID: ID!) { user(id: $channelID) { __typename channel { __typename creatorPromotion { __typename currentActivation { __typename endsAt } } } } }"
+ ],
+ "query TargetedPromotionOffer": [
+  "query TargetedPromotionOffer($channelID: ID, $platform: OfferPlatform!) {\n    user(id: $channelID) {\n      id\n      displayName\n      subscriptionProducts {\n        id\n        tier\n        offers(platform: $platform) {\n          # Selected here as well as in the fragment: the gql lint rule that\n          # requires an id wherever one is available does not resolve\n          # same-document fragment spreads, and satisfying it in the code beats\n          # banking a suppression.\n          id\n          ...TargetedPromotionOfferFields\n        }\n      }\n    }\n  }"
+ ],
+ "query TurboUpsellButton": [
+  "query TurboUpsellButton($platform: OfferPlatform!) {\n    subscriptionProduct(productName: \"turbo\") {\n      id\n      self {\n        benefit {\n          id\n        }\n      }\n      offers(platform: $platform) {\n        id\n        eligibility {\n          isEligible\n        }\n        listing {\n          chargeModel {\n            internal {\n              previewPrice {\n                id\n                productPricing {\n                  __typename\n                  ... on FixedPricing {\n                    total\n                    discount {\n                      total\n                    }\n                  }\n                }\n              }\n            }\n          }\n        }\n        promotion {\n          id\n          promoDisplay {\n            discountPercent\n          }\n          eligibilityFilters {\n            value\n          }\n        }\n      }\n    }\n  }"
+ ]
+}
