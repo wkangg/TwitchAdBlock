@@ -351,7 +351,9 @@ def dylib_from_deb(path):
     o = 8
     try:
         while o + 60 <= len(d):
-            name, size = d[o:o + 16].decode().strip(), int(d[o + 48:o + 58])
+            name, field = d[o:o + 16].decode().strip(), d[o + 48:o + 58].strip()
+            if not field.isdigit(): raise ValueError('%s has a bad size %r' % (name, field))  # a negative size would loop
+            size = int(field)
             if o + 60 + size > len(d): raise ValueError('%s is cut short' % name)
             if name.startswith('data.tar'):
                 with tarfile.open(fileobj=io.BytesIO(d[o + 60:o + 60 + size])) as t:
