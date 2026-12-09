@@ -178,12 +178,13 @@ BOOL TWAdBlockHasAdMarkers(NSString *text) {
 
 // A break is on: a break range, or a segment the parser counts as an ad (Twitch can drop the range
 // while the ad's segments are still listed). Not twitch-trigger or twitch-maf-ad, which are on
-// clean polls too
+// clean polls too. A prefetch hint can point at an ad before anything else shows it (vaft)
 static BOOL hasBreak(NSString *text) {
   if ([text containsString:@"twitch-stitched"] || [text containsString:@"#EXT-X-CUE-OUT"]) return YES;
   for (NSString *line in lines(text)) {
     if ([line hasPrefix:@"#EXTINF:"] && ![line hasSuffix:@",live"]) return YES;
-    if (line.length && ![line hasPrefix:@"#"] && isAdSegmentURL(line)) return YES;
+    BOOL hint = [line hasPrefix:@"#EXT-X-TWITCH-PREFETCH:"] || [line hasPrefix:@"#EXT-X-PRELOAD-HINT:"];
+    if (line.length && (hint || ![line hasPrefix:@"#"]) && isAdSegmentURL(line)) return YES;
   }
   return NO;
 }
