@@ -102,6 +102,7 @@ NSString *const TWAdBlockBackupRequestKey = @"TWAdBlockBackupRequest";
 @property(nonatomic, strong) NSURLSession *session;
 @property(nonatomic, copy) NSDictionary<NSString *, NSString *> *tokenHeaders;
 @property(nonatomic, assign) BOOL tokenHeadersFromTokenRequest;
+@property(nonatomic, strong) NSMutableSet<NSString *> *loggedHeaderSets;
 @property(nonatomic, strong) NSMutableDictionary<NSString *, NSURL *> *masterURLs;
 @property(nonatomic, strong) NSMutableDictionary<NSString *, TWAdBlockMediaInfo *> *media;
 @property(nonatomic, strong) NSMutableDictionary<NSString *, TWAdBlockBackupMaster *> *backupMasters;
@@ -134,6 +135,7 @@ NSString *const TWAdBlockBackupRequestKey = @"TWAdBlockBackupRequest";
     configuration.timeoutIntervalForRequest = kRequestTimeout;
     _session = [NSURLSession sessionWithConfiguration:configuration];
     _masterURLs = [NSMutableDictionary dictionary];
+    _loggedHeaderSets = [NSMutableSet set];
     _media = [NSMutableDictionary dictionary];
     _backupMasters = [NSMutableDictionary dictionary];
     _lastCleanType = [NSMutableDictionary dictionary];
@@ -161,14 +163,18 @@ NSString *const TWAdBlockBackupRequestKey = @"TWAdBlockBackupRequest";
   if (!hasClientID) return;
   dispatch_async(self.queue, ^{
     if (self.tokenHeadersFromTokenRequest && !isToken) return;
-    // Logged when the source or the header names change (e.g. Authorization after sign-in)
+    // Each source and set of header names is logged once per launch (e.g. Authorization after
+    // sign-in shows up as a new set). The app's GQL requests switch back and forth between a few
+    // sets, and logging every switch filled one log with 177 of these lines
     NSString *names = [[headers.allKeys sortedArrayUsingSelector:@selector(compare:)]
         componentsJoinedByString:@","];
-    NSString *oldNames = [[self.tokenHeaders.allKeys sortedArrayUsingSelector:@selector(compare:)]
-        componentsJoinedByString:@","];
-    if (isToken != self.tokenHeadersFromTokenRequest || ![names isEqualToString:oldNames])
-      TWAdBlockLog(@"BACKUP token headers captured from %@ [%@]",
-                   isToken ? @"token request" : @"other GQL request", names);
+    NSString *source = isToken ? @"token request" : @"other GQL request";
+    NSString *logged = [NSString stringWithFormat:@"%@ [%@]", source, names];
+    // Only marked as logged when the log is on, so turning it on later still shows every set
+    if (TWAdBlockLogEnabled() && ![self.loggedHeaderSets containsObject:logged]) {
+      [self.loggedHeaderSets addObject:logged];
+      TWAdBlockLog(@"BACKUP token headers captured from %@", logged);
+    }
     self.tokenHeaders = headers;
     if (isToken) self.tokenHeadersFromTokenRequest = YES;
   });
