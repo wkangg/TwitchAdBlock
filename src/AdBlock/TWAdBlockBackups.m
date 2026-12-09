@@ -42,6 +42,9 @@ static NSString *platformForPlayerType(NSString *playerType) {
 static const NSInteger kMaxTypesPerPoll = 3;
 static const NSTimeInterval kPollBudget = 3.0;
 static const NSTimeInterval kBackupLifetime = 5 * 60;
+// How long a backup session with ads is kept to be re-read: its own ad (~15-30 s) plus the ~30 s
+// Twitch leaves a finished ad in the playlist
+static const NSTimeInterval kKeepWithAdsLifetime = 90;
 // Under the poll budget, so a stalled request leaves time to try the next type. At 4 s a stalled
 // mobile_feed playlist used up the whole 3 s budget and the poll passed a midroll through
 static const NSTimeInterval kRequestTimeout = 1.5;
@@ -354,9 +357,17 @@ NSString *const TWAdBlockBackupRequestKey = @"TWAdBlockBackupRequest";
                                             backup ? backup.stateDescription
                                                    : [NSString stringWithFormat:@"playlist failed (%ld)",
                                                                                 (long)status]);
-                               // A new token next time: a backup with ads keeps its own pod
-                               [self.backupMasters
-                                   removeObjectForKey:[self keyForChannel:info.channel type:type]];
+                               // A young session with ads (its own ad, opened during this break)
+                               // keeps its token, so a later poll re-reads it and gets it once
+                               // that ad is over. ryanbr's vaft (68.5.116): every new token is a
+                               // new viewer session Twitch can give an ad of its own. An older one
+                               // likely carries this break's ad, and a failed or empty playlist
+                               // may be an expired token: those get a new token next time
+                               NSString *key = [self keyForChannel:info.channel type:type];
+                               NSDate *opened = self.backupMasters[key].date;
+                               if (!backup.adSegments || !opened ||
+                                   -opened.timeIntervalSinceNow > kKeepWithAdsLifetime)
+                                 [self.backupMasters removeObjectForKey:key];
                                if ([self.lastCleanType[info.channel] isEqualToString:type])
                                  [self.lastCleanType removeObjectForKey:info.channel];
                                return next();
