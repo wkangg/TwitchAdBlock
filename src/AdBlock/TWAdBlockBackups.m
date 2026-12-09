@@ -332,6 +332,11 @@ NSString *const TWAdBlockBackupRequestKey = @"TWAdBlockBackupRequest";
                              if (behind > kMaxBackupLag) {
                                TWAdBlockLog(@"BACKUP %@ %@: clean but %.1f s behind the stream, skipped",
                                             info.channel, type, behind);
+                               // A new session next time, not the same lagging one for 5 minutes
+                               [self.backupMasters
+                                   removeObjectForKey:[self keyForChannel:info.channel type:type]];
+                               if ([self.lastCleanType[info.channel] isEqualToString:type])
+                                 [self.lastCleanType removeObjectForKey:info.channel];
                                return next();
                              }
                              TWAdBlockSequenceReference *reference =
