@@ -30,7 +30,7 @@ def matching(data, i, open_, close):
     return -1
 
 
-HEADER = re.compile(rb'(?:\s|#[^\n]*)*(?:@[A-Za-z_]\w*|on\s+[A-Za-z_]\w*)')  # a directive or a fragment's "on Type"
+HEADER = re.compile(rb'(?:\s|#[^\n]*)*(?:@[A-Za-z_]\w*|on(?:\s|#[^\n]*)+[A-Za-z_]\w*)')  # a directive or a fragment's "on Type"
 
 
 def docs(data):
