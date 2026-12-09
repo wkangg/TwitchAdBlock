@@ -3,7 +3,7 @@
 import re, sys
 
 # Any whitespace between the keyword and the name; the name is followed by ( { or a directive, or "on" (fragments)
-OPERATION = re.compile(rb'(query|mutation|subscription|fragment)\s+([A-Za-z_][A-Za-z0-9_]*)(?=\s*[({@]|\s+on\s)')
+OPERATION = re.compile(rb'(query|mutation|subscription|fragment)\s+([A-Za-z_][A-Za-z0-9_]*)(?=(?:\s|#[^\n]*)*(?:[({@]|on\s))')
 
 
 def names(data):
@@ -30,7 +30,7 @@ def matching(data, i, open_, close):
     return -1
 
 
-HEADER = re.compile(rb'\s*(?:@[A-Za-z_]\w*|on\s+[A-Za-z_]\w*)')  # a directive or a fragment's "on Type"
+HEADER = re.compile(rb'(?:\s|#[^\n]*)*(?:@[A-Za-z_]\w*|on\s+[A-Za-z_]\w*)')  # a directive or a fragment's "on Type"
 
 
 def docs(data):
@@ -39,7 +39,10 @@ def docs(data):
     for m in OPERATION.finditer(data):
         i = m.end()
         while True:  # skip the variable list, directives (with their arguments) and "on Type"
-            while i < len(data) and data[i] in b' \t\r\n': i += 1
+            while i < len(data) and data[i] in b' \t\r\n#':  # whitespace and # comments
+                if data[i] == 35:
+                    while i < len(data) and data[i] not in b'\r\n': i += 1
+                else: i += 1
             if i < len(data) and data[i] == 40:  # ( … ), whose defaults can hold { } and strings
                 i = matching(data, i, 40, 41)
                 if i < 0: break

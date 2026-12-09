@@ -15,7 +15,7 @@ Audits (exit 1 if any fails):
      .dylib or .deb), the commit it was built from has the same src/, include/, vendor/ and Makefile as this
      checkout, so it isn't a stale build.
 """
-import argparse, difflib, glob, io, json, lzma, os, plistlib, re, subprocess, sys, tarfile, time, zipfile
+import argparse, difflib, glob, io, json, lzma, os, plistlib, re, subprocess, sys, tarfile, time, zipfile, zlib
 TOOLS = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, TOOLS)
 from objcdump import MachO
@@ -84,8 +84,8 @@ class App:
         try:
             if self.zip: return self.zip.read(self.root + rel)
             with open(os.path.join(self.root, rel), 'rb') as f: return f.read()
-        except (KeyError, OSError):
-            sys.exit('ERROR: %s not found in the app (did Twitch move it?)' % rel)
+        except (KeyError, OSError, zipfile.BadZipFile, zlib.error):
+            sys.exit('ERROR: %s is missing or damaged in the app (did Twitch move it?)' % rel)
 
 
 def swift_class_name(name):
@@ -347,7 +347,7 @@ def dylib_from_deb(path):
                         if m.isfile() and os.path.basename(m.name) == 'TwitchAdBlock.dylib':
                             return t.extractfile(m).read()
             o += 60 + size + (size & 1)
-    except (ValueError, EOFError, OSError, lzma.LZMAError, tarfile.TarError) as e:  # OSError: bad gzip
+    except (ValueError, EOFError, OSError, lzma.LZMAError, zlib.error, tarfile.TarError) as e:  # OSError: bad gzip
         sys.exit('ERROR: %s is damaged: %s' % (path, e))
     sys.exit('ERROR: no TwitchAdBlock.dylib in ' + path)
 
