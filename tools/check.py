@@ -76,14 +76,15 @@ class App:
         self.zip = None
         path = path.rstrip('/\\')
         if zipfile.is_zipfile(path):
-            self.zip = zipfile.ZipFile(path)
+            try: self.zip = zipfile.ZipFile(path)
+            except (zipfile.BadZipFile, OSError) as e: sys.exit('ERROR: %s is damaged: %s' % (path, e))
             info = next((n for n in self.zip.namelist() if re.fullmatch(r'Payload/[^/]+\.app/Info\.plist', n)), None)
             if not info: sys.exit('ERROR: no Payload/*.app in ' + path)
             self.root = info[:-len('Info.plist')]
             self.files = [n[len(self.root):] for n in self.zip.namelist() if n.startswith(self.root)]
         else:
             apps = [path] if path.endswith('.app') else \
-                glob.glob(os.path.join(path, 'Payload', '*.app')) or glob.glob(os.path.join(path, '*.app'))
+                glob.glob(os.path.join(glob.escape(path), 'Payload', '*.app')) or glob.glob(os.path.join(glob.escape(path), '*.app'))
             if not apps or not os.path.isdir(apps[0]): sys.exit('ERROR: no .app at ' + path)
             self.root = apps[0]
             self.files = [os.path.relpath(os.path.join(d, f), self.root).replace(os.sep, '/')

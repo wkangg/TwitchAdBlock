@@ -19,7 +19,7 @@ class MachO:
                     d = d[off:off + size]
                     break
         self.d = d
-        assert u32(d, 0) == 0xFEEDFACF, 'not 64-bit mach-o'
+        if len(d) < 32 or u32(d, 0) != 0xFEEDFACF: raise ValueError('not a 64-bit Mach-O (or no arm64 slice)')
         if u32(d, 8) & 0xFF == 2: raise ValueError('arm64e Mach-O: its authenticated pointers aren\'t decoded')
         ncmds = u32(d, 16)
         o = 32
@@ -28,8 +28,11 @@ class MachO:
         self.base = None
         self.imports = []
         self.cryptid = None
+        end = 32 + u32(d, 20)  # sizeofcmds
+        if end > len(d): raise ValueError('load commands past the end of the file')
         for _ in range(ncmds):
             cmd, size = u32(d, o), u32(d, o + 4)
+            if size < 8 or o + size > end: raise ValueError('load command at %#x has a bad size (%d)' % (o, size))
             if cmd == 0x19:
                 name = d[o + 8:o + 24].rstrip(b'\0').decode()
                 vmaddr, vmsize, fileoff, filesize = struct.unpack_from('<QQQQ', d, o + 24)
