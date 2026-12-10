@@ -15,11 +15,12 @@ class MachO:
             n = struct.unpack_from('>I', d, 4)[0]
             for i in range(n):
                 cpu, sub, off, size, al = struct.unpack_from('>IIIII', d, 8 + i * 20)
-                if cpu == 0x0100000C:
+                if cpu == 0x0100000C and sub & 0xFF != 2:  # arm64, not arm64e
                     d = d[off:off + size]
                     break
         self.d = d
         assert u32(d, 0) == 0xFEEDFACF, 'not 64-bit mach-o'
+        if u32(d, 8) & 0xFF == 2: raise ValueError('arm64e Mach-O: its authenticated pointers aren\'t decoded')
         ncmds = u32(d, 16)
         o = 32
         self.segs = []
