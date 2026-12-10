@@ -95,9 +95,10 @@ class App:
         try:
             if self.zip: return self.zip.read(self.root + rel)
             with open(os.path.join(self.root, rel), 'rb') as f: return f.read()
-        # NotImplementedError: an unsupported compression method; RuntimeError: an encrypted member
-        except (KeyError, OSError, EOFError, NotImplementedError, RuntimeError, zipfile.BadZipFile, zlib.error,
-                lzma.LZMAError):
+        # NotImplementedError: an unsupported compression method; RuntimeError: an encrypted member; ValueError: a
+        # member name that isn't valid UTF-8
+        except (KeyError, OSError, EOFError, ValueError, NotImplementedError, RuntimeError, zipfile.BadZipFile,
+                zlib.error, lzma.LZMAError):
             sys.exit('ERROR: %s is missing or damaged in the app (did Twitch move it?)' % rel)
 
 
@@ -208,7 +209,10 @@ def main():
 
     def lookup(cls, member):
         key = {'-': 'methods', '+': 'classMethods', '.': 'ivars'}[member[0]]
+        seen = set()
         while cls in classes:
+            if cls in seen: return 'not found (damaged metadata: the superclass chain loops at %s)' % cls
+            seen.add(cls)
             if member[1:] in classes[cls][key]: return None
             cls = superclass(cls)
         return 'not found (superclass chain ends at %s)' % (cls or 'root')

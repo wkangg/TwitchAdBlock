@@ -5,8 +5,8 @@ def i32(b, o): return struct.unpack_from('<i', b, o)[0]
 def u64(b, o): return struct.unpack_from('<Q', b, o)[0]
 
 # What's read from each load command decoded: segment (with its sections checked too), LC_ENCRYPTION_INFO_64,
-# LC_DYLD_CHAINED_FIXUPS, LC_DYLD_EXPORTS_TRIE, LC_DYLD_INFO(_ONLY)
-MIN_SIZE = {0x19: 72, 0x2C: 24, 0x80000034: 16, 0x80000033: 16, 0x22: 48, 0x80000022: 48}
+# LC_DYLD_CHAINED_FIXUPS
+MIN_SIZE = {0x19: 72, 0x2C: 24, 0x80000034: 16}
 
 
 class MachO:
@@ -92,10 +92,20 @@ class MachO:
         if o is None: return None
         return self.d[o:self.d.index(b'\0', o)].decode('utf-8', 'replace')
 
+    def list_header(self, addr, es_min, es_mask=0xFFFFFFFF):
+        """(flags, count) of a method or ivar list, after checking its entries are all in the file."""
+        o = self.off(addr)
+        if o is None: raise ValueError('list at %#x isn\'t in the file' % addr)
+        ef, n = u32(self.d, o), u32(self.d, o + 4)
+        relative = es_min == 24 and ef & 0x80000000  # a relative method list: 12-byte entries of offsets
+        es = 12 if relative else ef & es_mask
+        if (not relative and es < es_min) or n > 0x10000 or n and self.off(addr + 8 + n * es - 1) is None:
+            raise ValueError('damaged list at %#x (entry size %d, %d entries)' % (addr, es, n))
+        return ef, n
+
     def methods(self, addr):
         if not isinstance(addr, int) or not addr: return []
-        o = self.off(addr)
-        ef, n = u32(self.d, o), u32(self.d, o + 4)
+        ef, n = self.list_header(addr, 24, 0xFFFC)
         out = []
         if ef & 0x80000000:
             for i in range(n):
@@ -113,8 +123,7 @@ class MachO:
 
     def ivars(self, addr):
         if not isinstance(addr, int) or not addr: return []
-        o = self.off(addr)
-        es, n = u32(self.d, o), u32(self.d, o + 4)
+        es, n = self.list_header(addr, 32)
         return [self.cstr(self.ptr(addr + 8 + i * es + 8)) for i in range(n)]
 
     def cls(self, addr):
@@ -137,15 +146,25 @@ class MachO:
         return {'name': self.cstr(self.ptr(data + 24)), 'methods': self.methods(self.ptr(data + 32)),
                 'ivars': self.ivars(self.ptr(data + 48))}
 
+    def section(self, key):
+        """(address, size) of a section that's in the file in full."""
+        a, s = self.sects[key]
+        if s and self.off(a + s - 1) is None: raise ValueError('%s,%s runs past the end of the file' % key)
+        return a, s
+
     def classes(self):
         out = []
         for key in (('__DATA', '__objc_classlist'), ('__DATA_CONST', '__objc_classlist')):
             if key in self.sects:
-                a, s = self.sects[key]
+                a, s = self.section(key)
                 for i in range(s // 8):
                     try: c = self.ptr(a + i * 8)
                     except Exception as e:  # a truncated list: reported like a damaged class
                         out.append({'name': None, 'error': 'class list entry at %#x: %s' % (a + i * 8, e or type(e).__name__),
+                                    'super': None, 'ivars': [], 'methods': [], 'classMethods': []})
+                        continue
+                    if not isinstance(c, int) or self.off(c) is None:
+                        out.append({'name': None, 'error': 'class list entry at %#x points outside the file' % (a + i * 8),
                                     'super': None, 'ivars': [], 'methods': [], 'classMethods': []})
                         continue
                     if isinstance(c, int):
@@ -158,7 +177,7 @@ class MachO:
         cats = []
         for key in (('__DATA', '__objc_catlist'), ('__DATA_CONST', '__objc_catlist')):
             if key in self.sects:
-                a, s = self.sects[key]
+                a, s = self.section(key)
                 for i in range(s // 8):
                     cat = {'category': None, 'class': None, 'methods': [], 'classMethods': []}
                     try:
@@ -179,9 +198,9 @@ class MachO:
     def swift_classes(self):
         """_TtC-style names of the Swift classes in __swift5_types, which also has the generic ones and those listed only
         in __objc_stublist (neither is in __objc_classlist). A private (anonymous) parent is left out, as the P33_ hash
-        is stripped anyway; a class in an extension is skipped, since its name would need the extended type."""
+        is stripped anyway, and so is an extension (the name then differs from the runtime's _TtCE... form)."""
         if ('__TEXT', '__swift5_types') not in self.sects: return set()
-        a, s = self.sects[('__TEXT', '__swift5_types')]
+        a, s = self.section(('__TEXT', '__swift5_types'))
         d, out = self.d, set()
         for p in range(a, a + s, 4):
             desc = p + i32(d, self.off(p))
@@ -193,7 +212,9 @@ class MachO:
                     names.append(self.cstr(c + 8 + i32(d, self.off(c + 8))))
                     if kind == 0: break
                     letters += {16: 'C', 17: 'V', 18: 'O'}[kind]
-                elif kind != 2: break  # an extension
+                # an anonymous context or an extension adds nothing: the runtime's names differ there (P33_ hash, _TtCE),
+                # but the scan only matches the last identifier
+                elif kind not in (1, 2): break
                 v = i32(d, self.off(c + 4))  # the parent, relative and maybe indirect
                 c = c + 4 + (v & ~1)
                 if v & 1: c = self.ptr(c)
