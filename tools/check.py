@@ -273,10 +273,11 @@ def main():
     texts = {}
     for blob in gql_sources:
         for k, v in gql_docs(blob).items(): texts.setdefault(k, set()).update(t.decode('utf-8', 'replace') for t in v)
-    # The known queries, plus the fragments they spread (a change there changes the query too). A spread is ... then
-    # ignored tokens and a name; '... on Type' is an inline fragment.
-    spread = re.compile(r'\.\.\.(?:[\s,]|#[^\n]*(?![^\n]))*([A-Za-z_]\w*)')
-    code = re.compile(r'"""[\s\S]*?(?<!\\)"""|"(?:\\.|[^"\\\n])*"|#[^\n]*')  # strings and comments, which can't spread
+    # The known queries, plus the fragments they spread (a change there changes the query too). Strings and comments
+    # are removed first (they can't spread); a spread is then ... and a name, with whitespace or commas between.
+    # '... on Type' is an inline fragment.
+    code = re.compile(r'"""[\s\S]*?(?<!\\)"""|"(?:\\.|[^"\\\r\n])*"|#[^\r\n]*')
+    spread = re.compile(r'\.\.\.[\s,]*([A-Za-z_]\w*)')
     current, todo = {}, [(name, None) for name in known & ad if name in texts]
     while todo:
         name, parent = todo.pop()

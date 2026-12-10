@@ -4,10 +4,10 @@ import re, sys
 
 # Whitespace, a comma (insignificant in GraphQL) or a # comment. A comment runs to the end of its line, so a run of #
 # can't be split up (no backtracking).
-IGNORED = rb'(?:[\s,]|#[^\n]*(?![^\n]))'
+IGNORED = rb'(?:[\s,]|#[^\r\n]*(?![^\r\n]))'
 # Ignored text between the keyword and the name; the name is followed by ( { or a directive, or "on" (fragments).
 # The name can't end early (so "a query, mutation" isn't read as a query named "mutati" before "on").
-OPERATION = re.compile(rb'(query|mutation|subscription|fragment)' + IGNORED + rb'+([A-Za-z_][A-Za-z0-9_]*)(?![A-Za-z0-9_])'
+OPERATION = re.compile(rb'(?<![A-Za-z0-9_])(query|mutation|subscription|fragment)' + IGNORED + rb'+([A-Za-z_][A-Za-z0-9_]*)(?![A-Za-z0-9_])'
                        rb'(?=' + IGNORED + rb'*[({@]|' + IGNORED + rb'+on' + IGNORED + rb')')
 
 
