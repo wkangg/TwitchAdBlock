@@ -99,8 +99,9 @@ class MachO:
         if o is None: raise ValueError('list at %#x isn\'t in the file' % addr)
         ef, n = u32(self.d, o), u32(self.d, o + 4)
         relative = es_min == 24 and ef & 0x80000000  # a relative method list: 12-byte entries of offsets
-        es = 12 if relative else ef & es_mask
-        if (not relative and es < es_min) or n > 0x10000 or n and self.off(addr + 8 + n * es - 1) is None:
+        es = ef & es_mask
+        last = self.off(addr + 8 + n * es - 1) if n else 0
+        if es < (12 if relative else es_min) or relative and es != 12 or n > 0x10000 or last is None or last >= len(self.d):
             raise ValueError('damaged list at %#x (entry size %d, %d entries)' % (addr, es, n))
         return ef, n
 
@@ -150,7 +151,8 @@ class MachO:
     def section(self, key):
         """(address, size) of a section that's in the file in full."""
         a, s = self.sects[key]
-        if s and self.off(a + s - 1) is None: raise ValueError('%s,%s runs past the end of the file' % key)
+        last = self.off(a + s - 1) if s else 0
+        if last is None or last >= len(self.d): raise ValueError('%s,%s runs past the end of the file' % key)
         return a, s
 
     def classes(self):
@@ -168,13 +170,12 @@ class MachO:
                         out.append({'name': None, 'error': 'class list entry at %#x points outside the file' % (a + i * 8),
                                     'super': None, 'ivars': [], 'methods': [], 'classMethods': []})
                         continue
-                    if isinstance(c, int):
-                        try: out.append(self.cls(c))
-                        except Exception as e:  # keep the name if it's readable; 'error' marks the class incomplete
-                            try: name = self.cstr(self.ptr((self.ptr(c + 32) & ~7) + 24))
-                            except Exception: name = None
-                            out.append({'name': name, 'error': str(e) or type(e).__name__, 'super': None,
-                                        'ivars': [], 'methods': [], 'classMethods': []})
+                    try: out.append(self.cls(c))
+                    except Exception as e:  # keep the name if it's readable; 'error' marks the class incomplete
+                        try: name = self.cstr(self.ptr((self.ptr(c + 32) & ~7) + 24))
+                        except Exception: name = None
+                        out.append({'name': name, 'error': str(e) or type(e).__name__, 'super': None,
+                                    'ivars': [], 'methods': [], 'classMethods': []})
         cats = []
         for key in (('__DATA', '__objc_catlist'), ('__DATA_CONST', '__objc_catlist')):
             if key in self.sects:
@@ -199,7 +200,8 @@ class MachO:
     def swift_classes(self):
         """_TtC-style names of the Swift classes in __swift5_types, which also has the generic ones and those listed only
         in __objc_stublist (neither is in __objc_classlist). A private (anonymous) parent is left out, as the P33_ hash
-        is stripped anyway, and so is an extension (the name then differs from the runtime's _TtCE... form)."""
+        is stripped anyway. An extension adds an E, as in the runtime's _TtCE... names, but not the extended type, so
+        the name only matches the runtime's in its letters, module and last identifier."""
         if ('__TEXT', '__swift5_types') not in self.sects: return set()
         a, s = self.section(('__TEXT', '__swift5_types'))
         d, out = self.d, set()
@@ -213,9 +215,8 @@ class MachO:
                     names.append(self.cstr(c + 8 + i32(d, self.off(c + 8))))
                     if kind == 0: break
                     letters += {16: 'C', 17: 'V', 18: 'O'}[kind]
-                # an anonymous context or an extension adds nothing: the runtime's names differ there (P33_ hash, _TtCE),
-                # but the scan only matches the last identifier
-                elif kind not in (1, 2): break
+                elif kind == 1: letters += 'E'  # an extension
+                elif kind != 2: break  # 2: an anonymous context
                 v = i32(d, self.off(c + 4))  # the parent, relative and maybe indirect
                 c = c + 4 + (v & ~1)
                 if v & 1: c = self.ptr(c)
@@ -225,6 +226,7 @@ class MachO:
         return out
 
 if __name__ == '__main__':
+    if len(sys.argv) != 3: sys.exit('usage: python -I tools/objcdump.py <binary> <output.json>')
     try:
         m = MachO(sys.argv[1])
         cl, cats = m.classes()

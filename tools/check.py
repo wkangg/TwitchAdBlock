@@ -279,7 +279,14 @@ def main():
             else: j += 1
         return ids[-1] if ids else name
 
-    ad = {PRIVATE_HASH.sub('', c) for c in set(classes) | swift_classes if AD_NAME.search(short(c))}
+    # A class in an extension is in __swift5_types without its extended type, so it's dropped when the class list has
+    # it already (the same module and last identifier, also in an extension)
+    def module(name):
+        m = re.match(r'_Tt[A-Z]+(\d+)', name)
+        return m and name[m.end():m.end() + int(m.group(1))]
+    in_ext = {(module(c), short(c)) for c in classes if re.match(r'_Tt[A-Z]*E', c)}
+    swift = {c for c in swift_classes if not (re.match(r'_Tt[A-Z]*E', c) and (module(c), short(c)) in in_ext)}
+    ad = {PRIVATE_HASH.sub('', c) for c in set(classes) | swift if AD_NAME.search(short(c))}
     gql_sources = [twitch.d, data['main.jsbundle'], data['Frameworks/TwitchGraphQLAPI.framework/TwitchGraphQLAPI']]
     ad |= {g for blob in gql_sources for g in gql_names(blob) if AD_NAME.search(g.split()[1])}
     for name in sorted(ad - known):
