@@ -21,14 +21,16 @@ and a summary (`-v` prints every check) and exits 1 if any audit fails:
    read through arrays (most of `Tweak.x`'s) aren't seen: keep `MEMBERS` and `OPTIONAL` in sync by hand.
 2. **Optional ivars.** The ivars the tweak sets to nil are still Swift `Optional`s of an object type
    (`OPTIONAL`), so writing nil there is safe. Type references are resolved to a class, struct or enum; one
-   that can't be resolved fails.
+   that can't be resolved fails. The ivars the tweak touches by name alone (`READ_ANY`: `theaterAdController`,
+   `customImageView`, `useDefaultBackgroundColor`) keep the type it assumes in every type that declares them.
 3. **Strings.** The GQL operations and JSON keys the tweak matches (`STRINGS`), and the Swift runtime
    functions it rebinds with fishhook, which must still be in the import table (`IMPORTS`).
 4. **New ad code.** Every ObjC/Swift class (main binary, every `Twitch*` framework, React, IVS, Apollo) and
    GQL operation whose name looks ad-related (`AD_NAME`) is listed in `known-ad-names.txt`. A new one fails until someone looks at what it does and adds it
    (then, for a query, run `--update` to store its text).
    Names listed there but gone from the build are printed, not failed.
-5. **Changed ad queries.** Each known GQL operation's full text matches `known-ad-queries.json`.
+5. **Changed ad queries.** Each known GQL operation's full text, and that of every fragment it spreads,
+   matches `known-ad-queries.json`.
    Changes are listed as `-old +new` words. After reviewing them, accept with `--update`, which stores
    the text from the build given, and commit the JSON with the version bump. Classes aren't compared:
    their ObjC-visible methods are mostly thin wrappers around stripped Swift functions, and code bytes

@@ -6,11 +6,13 @@
 Audits (exit 1 if any fails):
   1. Hook targets: every class and method hooked in src/ (%hook blocks, objc_getClass, NSClassFromString),
      plus the ivars and methods listed in MEMBERS below, exist in the app (superclasses and categories followed).
-  2. Optional ivars: the ivars the tweak sets to nil are still Optional object references in Swift.
+  2. Optional ivars: the ivars the tweak sets to nil are still Optional object references in Swift, and the ones it
+     reads or writes by name alone keep the type it assumes.
   3. Strings: the GQL operations and JSON keys the tweak matches are still there, and the Swift runtime
      functions it rebinds are still imported.
   4. New ad code: no ad-related class or GQL operation that isn't in tools/known-ad-names.txt.
-  5. Changed ad queries: the known GQL operations' text matches tools/known-ad-queries.json. After reviewing
+  5. Changed ad queries: the known GQL operations' text, and their spread fragments', matches
+     tools/known-ad-queries.json. After reviewing
      a change, accept it with --update.
   6. Built dylib: when the input is a patched IPA with Frameworks/TwitchAdBlock.dylib (or --dylib is given, a
      .dylib or .deb), the commit it was built from has the same src/, include/, vendor/ and Makefile as this
@@ -45,10 +47,11 @@ OPTIONAL = [['headlinerManager', 'headlinerAdRenderer'],
 # Optional of a Swift class or an ObjC class (So<name>C). Rejects structs and enums, stdlib values like SiSg
 # (Int?), existentials (_pSg), C function pointers (XCSg) and type references fields.py couldn't resolve (<ref>).
 OPTIONAL_OBJECT = re.compile(r'^(<class>|So\d+\w+C)Sg$')
-# Ivars the tweak reads as objects on any type that has them (removeAdControllers): must be a class, or an Optional
-# of one, in every type that declares them
-READ_ANY = ['theaterAdController']
+# Ivars the tweak reads or writes by their name alone, with the type it assumes: checked in every type that declares
+# them. theaterAdController is read as an object on any type that has it (removeAdControllers); Settings.x reads
+# customImageView as an object and writes useDefaultBackgroundColor as a 1-byte BOOL.
 OBJECT = re.compile(r'^(<class>|So\d+\w+C)(Sg)?$')
+READ_ANY = {'theaterAdController': OBJECT, 'customImageView': OBJECT, 'useDefaultBackgroundColor': re.compile(r'^Sb$')}
 # Swift runtime functions the tweak rebinds with fishhook: must still be imported by the main binary
 IMPORTS = ['_swift_unknownObjectWeakAssign', '_swift_unknownObjectWeakLoadStrong']
 STRINGS = {
@@ -222,9 +225,9 @@ def main():
             for n, t in fields:
                 if n in READ_ANY: found.setdefault(n, set()).add(t)
     except Exception as e: fail('2. optional ivars', 'Swift field metadata of Twitch can\'t be read: %s' % e)
-    for n in READ_ANY:
-        if found.get(n) and all(OBJECT.match(t) for t in found[n]): ok('%s is an object in every type' % n)
-        else: fail('2. optional ivars', '%s: %s (the tweak reads it as an object on any type)' % (n, sorted(found.get(n, ['not found']))))
+    for n, want in READ_ANY.items():
+        if found.get(n) and all(want.match(t) for t in found[n]): ok('%s is %s in every type' % (n, sorted(found[n])))
+        else: fail('2. optional ivars', '%s: %s (the tweak assumes %s)' % (n, sorted(found.get(n, ['not found'])), want.pattern))
     for n in sum(OPTIONAL, []):
         if found.get(n) and all(OPTIONAL_OBJECT.match(t) for t in found[n]): ok('%s is an Optional object' % n)
         else: fail('2. optional ivars', '%s: %s (setting it to nil may crash)' % (n, sorted(found.get(n, ['not found']))))
@@ -268,16 +271,23 @@ def main():
     # 5. Changed ad queries (class code can't be compared reliably: see tools/README.md)
     texts = {}
     for blob in gql_sources:
-        for k, v in gql_docs(blob).items():
-            if k in known: texts.setdefault(k, set()).update(t.decode('utf-8', 'replace') for t in v)
-    current = {name: sorted(texts[name]) for name in sorted(known & ad) if name in texts}
+        for k, v in gql_docs(blob).items(): texts.setdefault(k, set()).update(t.decode('utf-8', 'replace') for t in v)
+    # The known queries, plus the fragments they spread (a change there changes the query too)
+    current, todo = {}, [name for name in known & ad if name in texts]
+    while todo:
+        name = todo.pop()
+        if name in current: continue
+        current[name] = sorted(texts[name])
+        todo += [f for t in current[name] for f in ('fragment ' + n for n in re.findall(r'\.\.\.\s*([A-Za-z_]\w*)', t)
+                                                    if n != 'on') if f in texts]
+    current = dict(sorted(current.items()))
     queries_path = os.path.join(TOOLS, 'known-ad-queries.json')
     try:
         with io.open(queries_path, encoding='utf-8') as f: stored = json.load(f)
     except FileNotFoundError: stored = {}
     if args.update:
         stored.update(current)  # queries gone from this build keep their old text
-        stored = {k: v for k, v in stored.items() if k in known}
+        stored = {k: v for k, v in stored.items() if k in known or k in current}
         with io.open(queries_path, 'w', encoding='utf-8', newline='\n') as f:
             json.dump(stored, f, indent=1, sort_keys=True, ensure_ascii=False); f.write('\n')
         print('Wrote %d queries to tools/known-ad-queries.json' % len(stored))

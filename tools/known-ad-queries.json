@@ -17,6 +17,9 @@
  "fragment UserAdPropertiesFragment": [
   "fragment UserAdPropertiesFragment on User { __typename prerollFreeTimeSeconds adProperties { __typename disablePrerollsAbility { __typename hasDisablePrerollsAbilityAccess hasDisablePrerollsAbilityEnabled } } }"
  ],
+ "fragment UserRolesFragment": [
+  "fragment UserRolesFragment on UserRoles { __typename isAffiliate isPartner isStaff isParticipatingDJ @include(if: $includeIsParticipatingDJ) isPreAffiliate isMonetized }"
+ ],
  "mutation ClientSideAdEventHandling_RecordAdEvent": [
   "mutation ClientSideAdEventHandling_RecordAdEvent(\n    $input: RecordAdEventInput!\n  ) {\n    recordAdEvent(input: $input) {\n      error {\n        code\n      }\n    }\n  }"
  ],
