@@ -158,7 +158,8 @@ def main():
         try: machos[rel] = MachO(app.read(rel))
         except Exception as e: sys.exit('ERROR: %s isn\'t a readable Mach-O: %s' % (rel, e or type(e).__name__))
         if machos[rel].cryptid: sys.exit('ERROR: %s is encrypted (cryptid %d); use a decrypted IPA' % (rel, machos[rel].cryptid))
-        cls, cats = machos[rel].classes()
+        try: cls, cats = machos[rel].classes()
+        except Exception as e: sys.exit('ERROR: %s\'s ObjC metadata can\'t be read: %s' % (rel, e or type(e).__name__))
         for c in cls:
             if c.get('name'): classes[c['name']] = c
             if c.get('error') or not c.get('name'):
