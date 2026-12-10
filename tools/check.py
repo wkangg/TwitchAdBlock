@@ -284,8 +284,8 @@ def main():
     # The known queries, plus the fragments they spread (a change there changes the query too). Strings and comments
     # are removed first (they can't spread); a spread is then ... and a name, with whitespace or commas between.
     # '... on Type' is an inline fragment.
-    code = re.compile(r'"""[\s\S]*?(?<!\\)"""|"(?:\\.|[^"\\\r\n])*"|#[^\r\n]*')
-    spread = re.compile(r'\.\.\.[\s,]*([A-Za-z_]\w*)')
+    code = re.compile(r'"""(?:\\"""|[\s\S])*?"""|"(?:\\.|[^"\\\r\n])*"|#[^\r\n]*')
+    spread = re.compile(r'\.\.\.[\s,\ufeff]*([A-Za-z_]\w*)')
     current, todo = {}, [(name, None) for name in known & ad if name in texts]
     while todo:
         name, parent = todo.pop()
