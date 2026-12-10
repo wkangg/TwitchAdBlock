@@ -44,6 +44,9 @@ class MachO:
             if cmd == 0x19:
                 name = d[o + 8:o + 24].rstrip(b'\0').decode()
                 vmaddr, vmsize, fileoff, filesize = struct.unpack_from('<QQQQ', d, o + 24)
+                # off() maps addresses through these, so a segment past the end of the file would let every reader
+                # walk off it (and a section past its segment's file data, likewise)
+                if fileoff + filesize > len(d): raise ValueError('segment %s runs past the end of the file' % name)
                 self.segs.append((vmaddr, vmsize, fileoff, filesize))
                 if name == '__TEXT': self.base = vmaddr
                 nsects = u32(d, o + 64)
@@ -52,6 +55,9 @@ class MachO:
                     sn = d[so:so + 16].rstrip(b'\0').decode()
                     sg = d[so + 16:so + 32].rstrip(b'\0').decode()
                     addr, ssize = struct.unpack_from('<QQ', d, so + 32)
+                    zerofill = u32(d, so + 64) & 0xFF in (0x1, 0xC, 0x12)  # S_ZEROFILL, S_GB_ZEROFILL, S_THREAD_LOCAL_ZEROFILL
+                    if ssize and not zerofill and not vmaddr <= addr <= addr + ssize <= vmaddr + filesize:
+                        raise ValueError('section %s,%s runs past its segment\'s data in the file' % (sg, sn))
                     self.sects[(sg, sn)] = (addr, ssize)
             elif cmd == 0x80000034:
                 self.parse_fixups(u32(d, o + 8))
