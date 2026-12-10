@@ -24,11 +24,13 @@ and a summary (`-v` prints every check) and exits 1 if any audit fails:
    that can't be resolved fails. The ivars the tweak touches by name alone (`READ_ANY`: `theaterAdController`,
    `customImageView`, `useDefaultBackgroundColor`) keep the type it assumes in every type that declares them.
 3. **Strings.** The GQL operations and JSON keys the tweak matches (`STRINGS`), and the Swift runtime
-   functions it rebinds with fishhook, which must still be in the import table (`IMPORTS`).
+   functions it rebinds with fishhook, which must still be in the import table (`IMPORTS`). `main.jsbundle` has to
+   start with an intact Hermes header, or the check stops.
 4. **New ad code.** Every ObjC/Swift class (main binary, every `Twitch*` framework, React, IVS, Apollo) and
    GQL operation whose name looks ad-related (`AD_NAME`) is listed in `known-ad-names.txt`. A new one fails until someone looks at what it does and adds it
    (then, for a query, run `--update` to store its text).
-   Names listed there but gone from the build are printed, not failed.
+   Names listed there but gone from the build are printed, not failed. A class or category that can't be read fails
+   too, since the scan would be incomplete.
 5. **Changed ad queries.** Each known GQL operation's full text, and that of every fragment it spreads,
    matches `known-ad-queries.json`.
    Changes are listed as `-old +new` words. After reviewing them, accept with `--update`, which stores

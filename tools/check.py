@@ -63,6 +63,7 @@ STRINGS = {
 AD_NAME = re.compile(r'Ads?(?=[A-Z_]|$)|Advert|Headliner|Sponsor|Upsell|Promo(?!te)|Commercial|VAST|'
                      r'Preroll|Midroll|StreamDisplay|DisplayAd|ChannelSkin')
 PRIVATE_HASH = re.compile(r'P33_[0-9A-F]{32}')
+HERMES_MAGIC = (0x1F1903C103BC1FC6).to_bytes(8, 'little')
 # Images whose classes are checked. Twitch*.framework are all scanned for ad code too.
 REQUIRED = ['Twitch', 'Frameworks/TwitchKit.framework/TwitchKit', 'Frameworks/React.framework/React',
             'Frameworks/AmazonIVSPlayer.framework/AmazonIVSPlayer',
@@ -162,6 +163,9 @@ def main():
         categories += cats
     # Methods from categories (Swift @objc extensions compile to these) count as the class's own
     for cat in categories:
+        if cat.get('error'):
+            fail('4. new ad code', 'a category of %s can\'t be read (%s), so this scan and the hook check are incomplete' % (
+                cat.get('class') or '?', cat['error']))
         name = (cat.get('class') or '').replace('_OBJC_CLASS_$_', '')
         if name.startswith('_$s') and name.endswith('CN'): name = '_TtC' + name[3:-2]
         if name in classes:
@@ -176,6 +180,9 @@ def main():
     version = plist('Info.plist').get('CFBundleShortVersionString')
     ivs = plist('Frameworks/AmazonIVSPlayer.framework/Info.plist').get('CFBundleShortVersionString')
     print('Twitch %s, IVS %s, %d classes' % (version, ivs, len(classes)))
+    bundle = app.read('main.jsbundle')  # Hermes: magic, version, a 20-byte hash, then the file length
+    if len(bundle) < 36 or bundle[:8] != HERMES_MAGIC or int.from_bytes(bundle[32:36], 'little') != len(bundle):
+        sys.exit('ERROR: main.jsbundle is damaged in the app (not Hermes bytecode of its declared length)')
 
     # 1. Hook targets
     hooks, lookups, src_ivars = parse_source()

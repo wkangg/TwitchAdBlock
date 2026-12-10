@@ -147,13 +147,16 @@ class MachO:
                 a, s = self.sects[key]
                 for i in range(s // 8):
                     c = self.ptr(a + i * 8)
+                    cat = {'category': None, 'class': None, 'methods': [], 'classMethods': []}
                     try:
+                        cat['category'] = self.cstr(self.ptr(c))
                         cl = self.ptr(c + 8)
-                        cats.append({'category': self.cstr(self.ptr(c)),
-                                     'class': cl[1] if isinstance(cl, tuple) else (self.ro(cl) or {}).get('name'),
-                                     'methods': self.methods(self.ptr(c + 16)),
-                                     'classMethods': self.methods(self.ptr(c + 24))})
-                    except Exception: pass
+                        cat['class'] = cl[1] if isinstance(cl, tuple) else (self.ro(cl) or {}).get('name')
+                        cat['methods'] = self.methods(self.ptr(c + 16))
+                        cat['classMethods'] = self.methods(self.ptr(c + 24))
+                    except Exception as e:  # kept with what was read, so the dump and check.py show it
+                        cat.update(methods=[], classMethods=[], error='category at %#x: %s' % (a + i * 8, e or type(e).__name__))
+                    cats.append(cat)
         return out, cats
 
 if __name__ == '__main__':
