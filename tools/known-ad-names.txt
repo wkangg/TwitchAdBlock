@@ -1,0 +1,177 @@
+# Ad-related ObjC/Swift class names and GQL operations that have been reviewed. check.py fails when a
+# build has a matching name that isn't listed here: look at what it does, then add it (with a note if
+# the tweak handles it). Names are compared with file-private hashes (P33_<hex>) removed.
+# Baseline: Twitch 32.4.
+
+# Handled by the tweak
+_TtC6Twitch27HeadlinerFollowingAdManager       # Following tab headliner, cleared via headlinerManager
+_TtC6Twitch16VASTAdController                  # cleared from TheaterAdController
+_TtC6Twitch19TheaterAdController               # its three ad managers are cleared (Tweak.x removeAdControllers)
+_TtC6Twitch27StreamDisplayAdStateManager       # cleared from TheaterAdController (generic, so only in __swift5_types)
+_TtC6Twitch30StreamDisplayAdPodStateManager    # cleared from TheaterAdController (generic, so only in __swift5_types)
+_TtC16TwitchGraphQLAPI16ChannelSkinQuery       # the native ChannelSkin query below
+query ChannelSkin                              # native, channelSkin nulled in the TKURLSessionClient filter
+query ChannelSkins                             # JS, channelSkin nulled in the RCTHTTPRequestHandler filter
+query TurboUpsellButton                        # JS, offers emptied (Hide Promotions)
+
+# Swift classes not in __objc_classlist (generic, or listed in __objc_stublist like the Capacitor plugin), found
+# through __swift5_types. They haven't needed hooks
+_TtC16twitch_rn_player17TwitchVideoAdView
+_TtC16twitch_rn_player19TwitchAdStateModule
+_TtC16twitch_rn_player24TwitchVideoAdViewManager
+_TtC6Twitch10SkylineAds
+_TtC6Twitch16AdsPrivacyPlugin
+_TtC6Twitch18SkylineStitchedAds
+_TtC6Twitch23ACDisplayAdStateManager
+_TtC6Twitch24ChannelSkinsStateManager
+_TtC6Twitch28AppAdsMetadataViewController
+_TtC6Twitch31AdIdentifierConsentStateManager
+_TtC6Twitch32ACRenderingDisplayAdStateManager
+_TtC6Twitch35DiscoveryFeedAdItemViewControllerV2
+_TtC6Twitch38DiscoveryFeedMultiFormatAdStateManager
+
+# Stream display ads (TheaterAdController's state managers are cleared; these feed them)
+_TtC6Twitch28StreamDisplayAdTimerProvider
+_TtC6Twitch29StreamDisplayAdUIInfoProvider
+_TtC6Twitch30AnyStreamDisplayUIInfoProvider
+_TtC6Twitch34StreamDisplayAdEligibilityProvider
+_TtC6Twitch35BrowseDisplayAdStateManagerProvider
+
+# Client-side ad plumbing (VAST, display ads, ad sessions). Stream ads are SSAI and handled in the
+# playlists; these haven't needed hooks
+_TtC6Twitch10AdsManager
+_TtC6Twitch10VASTParser
+_TtC6Twitch11AdAnalytics
+_TtC6Twitch11AdsIdentity
+_TtC6Twitch12AdController
+_TtC6Twitch12AdParameters
+_TtC6Twitch13ACAdAnalytics
+_TtC6Twitch13AdViewability
+_TtC6Twitch13VASTUnwrapper
+_TtC6Twitch14VASTAdExecutor
+_TtC6Twitch14VASTAdProvider
+_TtC6Twitch14VASTDownloader
+_TtC6Twitch15ACDisplayAdView
+_TtC6Twitch15ACVASTProcessor
+_TtC6Twitch18ACAdEdgeDownloader
+_TtC6Twitch18VASTPlayerObserver
+_TtC6Twitch19ACAdSessionProvider
+_TtC6Twitch19ACDisplayAdRenderer
+_TtC6Twitch19AdSessionController
+_TtC6Twitch20ACDSAAdInfoPresenter
+_TtC6Twitch20ACDisplayAdRequester
+_TtC6Twitch20InsertedMidrollTimer
+_TtC6Twitch21ACAdMetadataRequester
+_TtC6Twitch21AdEligibilityExecutor
+_TtC6Twitch21AdGradientOverlayView
+_TtC6Twitch23ACAdOpportunityProvider
+_TtC6Twitch23ACDisplayAdViewProvider
+_TtC6Twitch24ACVASTAdExecutorProvider
+_TtC6Twitch25AdRequestMetadataProvider
+_TtC6Twitch26ACAnyDisplayAdViewProvider
+_TtC6Twitch26AdCountdownButtonViewModel
+_TtC6Twitch28ACDisplayAdMetadataRequester
+_TtC6Twitch28AdEligibilityServerRequester
+_TtC6Twitch30HeadlinerAdEligibilityProvider
+_TtC6Twitch31VODMidrollAdvertisementMetadata
+_TtC6Twitch32LiveMidrollAdvertisementMetadata
+_TtC6Twitch33VASTAdExecutorSpadeEventSpamGuard
+_TtC6Twitch49ACAdPodCountdownAccessibilityNotificationProvider
+query AdIdentity
+query AdProperties
+query AdSettings
+fragment AdSettingsFragment
+
+# Discovery feed ads (FeedAd nodes are dropped from feedItems, so these get nothing to show)
+_TtC6Twitch33DiscoveryFeedVASTAdViewController
+_TtC6Twitch36DiscoveryFeedDisplayAdViewController
+
+# Channel skin UI (fed by the ChannelSkin(s) queries above)
+_TtC6Twitch16ChannelSkinsView
+_TtC6Twitch21ChannelSkinsAnalytics
+_TtC6Twitch22ChannelSkinsDataSource
+_TtC6Twitch23ChannelSkinsV2ViewModel
+fragment ChannelSkinImageAssetFragment
+
+# Player SDKs (IVS ad metadata types, Branch SKAdNetwork attribution)
+IVSAdBreak
+IVSAdBreakMetadata
+IVSAdCreative
+IVSAdCreativeMetadata
+IVSAdTimeUpdate
+BNCSKAdNetwork
+
+# Not ads: Twitch's own upsells, creator promotions, the headliner cell UI
+_TtC6Twitch17GifUpsellCheckout
+_TtC6Twitch20RecapPromoBannerView
+_TtC6Twitch22TheaterPromoBannerView
+_TtC6Twitch23TargetedPromoDataSource
+_TtC6Twitch23TurboUpsellMetadataView
+_TtC6Twitch24TurboUpsellTableViewCell
+_TtC6Twitch25TurboUpsellViewController
+_TtC6Twitch26TurboUpsellTableHeaderView
+_TtC6Twitch27HeadlinerCollectionViewCell
+_TtC6Twitch28AddEmailUpsellViewController
+_TtC6Twitch29PromotionChatCalloutViewModel
+_TtC6Twitch35TurboAppStartUpsellFrequencyManager
+_TtC6Twitch42PromotionChatCalloutExpandedViewController
+_TtC6Twitch22TurboUpsellExpandState
+fragment CreatorPromotionActivationFragment
+fragment CreatorLedPromoActivationFields
+fragment TargetedPromotionOfferFields
+query ChannelSharedPromotionOptOut
+query CreatorPromotionQuery
+query CreatorLedPromoStatus
+query TargetedPromotionOffer
+query ChatLineSubsOnlyUpsellUserSubscriptionProducts
+
+# Video ad players and overlays (client-side ads; stream ads are SSAI, handled in the playlists)
+_TtC6Twitch17StitchedAdSession
+_TtC6Twitch18AudioAdOverlayView
+_TtC6Twitch18VideoAdOverlayView
+_TtC6Twitch21TwitchRNVideoAdPlayer
+_TtC6Twitch23TwitchRNVideoAdProvider
+_TtC6Twitch22ACAnyAdSessionProvider
+_TtC6Twitch24TheaterAdFromWebsiteView
+_TtC6Twitch25TheaterAdFromAppStoreView
+_TtC6Twitch28TheaterAdSupportsChannelView
+TwitchAdStateModule
+NativeTwitchAdStateModuleSpecBase
+TwitchVideoAdView
+TwitchVideoAdViewManager
+_TtC16twitch_rn_player25TwitchVideoAdViewRegistry
+_TtC16twitch_rn_player31TwitchVideoAdGeneratedEventView
+_TtC16twitch_rn_player34TwitchAdStateGeneratedEventEmitter
+
+# Discovery feed ad cells (FeedAd nodes are dropped, so these get nothing to show)
+_TtC6Twitch16EvolveFeedAdCell
+_TtC6Twitch23EvolveFeedAdOverlayView
+_TtC6Twitch24EvolveFeedAdMetadataView
+_TtC6Twitch33DiscoveryFeedAdViewabilitySession
+
+# Ad events, identity and settings GQL
+mutation RecordAdEvent
+mutation ClientSideAdEventHandling_RecordAdEvent
+mutation ConnectAdIdentity
+mutation UpdateAdSettings
+query ShouldDeclineAd
+fragment UserAdPropertiesFragment
+
+# Not ads for the viewer: streamer actions (run an ad), ad polls, the sub "ad-free" perk
+mutation StartAd
+mutation ModViewQuickActionsStartAd
+mutation VoteInAdPoll
+_TtC6Twitch30SubscriptionBenefitsAdFreeView
+
+# Apollo classes generated for the GQL operations above (TwitchGraphQLAPI.framework)
+_TtC16TwitchGraphQLAPI15AdIdentityQuery
+_TtC16TwitchGraphQLAPI15AdSettingsQuery
+_TtC16TwitchGraphQLAPI15StartAdMutation
+_TtC16TwitchGraphQLAPI17AdPropertiesQuery
+_TtC16TwitchGraphQLAPI20ShouldDeclineAdQuery
+_TtC16TwitchGraphQLAPI20VoteInAdPollMutation
+_TtC16TwitchGraphQLAPI21CreatorPromotionQuery
+_TtC16TwitchGraphQLAPI21RecordAdEventMutation
+_TtC16TwitchGraphQLAPI24UpdateAdSettingsMutation
+_TtC16TwitchGraphQLAPI25ConnectAdIdentityMutation
+_TtC16TwitchGraphQLAPI33ChannelSharedPromotionOptOutQuery

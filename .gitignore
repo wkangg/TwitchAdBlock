@@ -1,2 +1,4 @@
 *.ipa
 .private/
+__pycache__/
+.theos/

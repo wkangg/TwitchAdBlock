@@ -74,6 +74,7 @@ static void removeAdControllers(void *ptr) {
       class_getInstanceVariable(object_getClass(obj), "theaterAdController");
   if (!theaterAdControllerIvar) return;
   id theaterAdController = object_getIvar(obj, theaterAdControllerIvar);
+  // Keep in sync with MEMBERS and OPTIONAL in tools/check.py
   const char *ivars[] = {"streamDisplayAdStateManager", "streamDisplayAdPodStateManager",
                          "vastAdController"};
   for (int i = 0; i < sizeof(ivars) / sizeof(ivars[0]); i++) {
@@ -192,6 +193,7 @@ static BOOL shouldHoldResponse(NSURLSessionTask *task) {
 // Both are Optional<class> in 31.7+, so nil is a valid value
 static void removeHeadliners(id followingViewController) {
   if (![tweakDefaults boolForKey:@"TWAdBlockEnabled"]) return;
+  // Keep in sync with MEMBERS and OPTIONAL in tools/check.py
   for (NSString *name in @[ @"headlinerManager", @"headlinerAdRenderer" ]) {
     Ivar ivar = class_getInstanceVariable(object_getClass(followingViewController), name.UTF8String);
     if (ivar) object_setIvar(followingViewController, ivar, nil);
