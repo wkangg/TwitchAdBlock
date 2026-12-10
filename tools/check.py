@@ -276,6 +276,7 @@ def main():
     # The known queries, plus the fragments they spread (a change there changes the query too). A spread is ... then
     # ignored tokens and a name; '... on Type' is an inline fragment.
     spread = re.compile(r'\.\.\.(?:[\s,]|#[^\n]*(?![^\n]))*([A-Za-z_]\w*)')
+    code = re.compile(r'"""[\s\S]*?(?<!\\)"""|"(?:\\.|[^"\\\n])*"|#[^\n]*')  # strings and comments, which can't spread
     current, todo = {}, [(name, None) for name in known & ad if name in texts]
     while todo:
         name, parent = todo.pop()
@@ -283,7 +284,7 @@ def main():
         if name not in texts:
             fail('5. changed ad queries', '%s spreads %s, whose text couldn\'t be read' % (parent, name)); continue
         current[name] = sorted(texts[name])
-        todo += [('fragment ' + n, name) for t in current[name] for n in spread.findall(t) if n != 'on']
+        todo += [('fragment ' + n, name) for t in current[name] for n in spread.findall(code.sub('', t)) if n != 'on']
     current = dict(sorted(current.items()))
     queries_path = os.path.join(TOOLS, 'known-ad-queries.json')
     try:
