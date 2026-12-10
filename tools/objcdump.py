@@ -15,6 +15,7 @@ class MachO:
         if isinstance(path, (bytes, bytearray)): d = path
         else:
             with open(path, 'rb') as f: d = f.read()
+        if len(d) < 32: raise ValueError('not a Mach-O (%d bytes)' % len(d))
         magic = struct.unpack_from('>I', d, 0)[0]
         if magic == 0xCAFEBABE:
             n = struct.unpack_from('>I', d, 4)[0]
@@ -224,7 +225,9 @@ class MachO:
         return out
 
 if __name__ == '__main__':
-    m = MachO(sys.argv[1])
-    cl, cats = m.classes()
+    try:
+        m = MachO(sys.argv[1])
+        cl, cats = m.classes()
+    except (OSError, ValueError, IndexError, KeyError, TypeError, struct.error) as e: sys.exit('%s: %s' % (sys.argv[1], e or type(e).__name__))
     json.dump({'cryptid': m.cryptid, 'classes': cl, 'categories': cats}, open(sys.argv[2], 'w'), indent=0)
     print(sys.argv[1], 'cryptid', m.cryptid, 'classes', len(cl), 'cats', len(cats))
