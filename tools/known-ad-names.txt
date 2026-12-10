@@ -7,10 +7,28 @@
 _TtC6Twitch27HeadlinerFollowingAdManager       # Following tab headliner, cleared via headlinerManager
 _TtC6Twitch16VASTAdController                  # cleared from TheaterAdController
 _TtC6Twitch19TheaterAdController               # its three ad managers are cleared (Tweak.x removeAdControllers)
+_TtC6Twitch27StreamDisplayAdStateManager       # cleared from TheaterAdController (generic, so only in __swift5_types)
+_TtC6Twitch30StreamDisplayAdPodStateManager    # cleared from TheaterAdController (generic, so only in __swift5_types)
 _TtC16TwitchGraphQLAPI16ChannelSkinQuery       # the native ChannelSkin query below
 query ChannelSkin                              # native, channelSkin nulled in the TKURLSessionClient filter
 query ChannelSkins                             # JS, channelSkin nulled in the RCTHTTPRequestHandler filter
 query TurboUpsellButton                        # JS, offers emptied (Hide Promotions)
+
+# Swift classes not in __objc_classlist (generic, or listed in __objc_stublist like the Capacitor plugin), found
+# through __swift5_types. They haven't needed hooks
+_TtC16twitch_rn_player17TwitchVideoAdView
+_TtC16twitch_rn_player19TwitchAdStateModule
+_TtC16twitch_rn_player24TwitchVideoAdViewManager
+_TtC6Twitch10SkylineAds
+_TtC6Twitch16AdsPrivacyPlugin
+_TtC6Twitch18SkylineStitchedAds
+_TtC6Twitch23ACDisplayAdStateManager
+_TtC6Twitch24ChannelSkinsStateManager
+_TtC6Twitch28AppAdsMetadataViewController
+_TtC6Twitch31AdIdentifierConsentStateManager
+_TtC6Twitch32ACRenderingDisplayAdStateManager
+_TtC6Twitch35DiscoveryFeedAdItemViewControllerV2
+_TtC6Twitch38DiscoveryFeedMultiFormatAdStateManager
 
 # Stream display ads (TheaterAdController's state managers are cleared; these feed them)
 _TtC6Twitch28StreamDisplayAdTimerProvider

@@ -4,6 +4,11 @@ def u32(b, o): return struct.unpack_from('<I', b, o)[0]
 def i32(b, o): return struct.unpack_from('<i', b, o)[0]
 def u64(b, o): return struct.unpack_from('<Q', b, o)[0]
 
+# What's read from each load command decoded: segment (with its sections checked too), LC_ENCRYPTION_INFO_64,
+# LC_DYLD_CHAINED_FIXUPS, LC_DYLD_EXPORTS_TRIE, LC_DYLD_INFO(_ONLY)
+MIN_SIZE = {0x19: 72, 0x2C: 24, 0x80000034: 16, 0x80000033: 16, 0x22: 48, 0x80000022: 48}
+
+
 class MachO:
     def __init__(self, path):
         """path: a file path, or the binary's bytes."""
@@ -20,6 +25,7 @@ class MachO:
                     break
         self.d = d
         if len(d) < 32 or u32(d, 0) != 0xFEEDFACF: raise ValueError('not a 64-bit Mach-O (or no arm64 slice)')
+        if u32(d, 4) != 0x0100000C: raise ValueError('not an arm64 Mach-O (cputype %#x)' % u32(d, 4))
         if u32(d, 8) & 0xFF == 2: raise ValueError('arm64e Mach-O: its authenticated pointers aren\'t decoded')
         ncmds = u32(d, 16)
         o = 32
@@ -32,7 +38,8 @@ class MachO:
         if end > len(d): raise ValueError('load commands past the end of the file')
         for _ in range(ncmds):
             cmd, size = u32(d, o), u32(d, o + 4)
-            if size < 8 or o + size > end: raise ValueError('load command at %#x has a bad size (%d)' % (o, size))
+            if size < max(8, MIN_SIZE.get(cmd, 0)) or o + size > end or cmd == 0x19 and size < 72 + u32(d, o + 64) * 80:
+                raise ValueError('load command %#x at %#x has a bad size (%d)' % (cmd, o, size))
             if cmd == 0x19:
                 name = d[o + 8:o + 24].rstrip(b'\0').decode()
                 vmaddr, vmsize, fileoff, filesize = struct.unpack_from('<QQQQ', d, o + 24)
@@ -149,11 +156,12 @@ class MachO:
             if key in self.sects:
                 a, s = self.sects[key]
                 for i in range(s // 8):
-                    c = self.ptr(a + i * 8)
                     cat = {'category': None, 'class': None, 'methods': [], 'classMethods': []}
                     try:
+                        c = self.ptr(a + i * 8)
                         cat['category'] = self.cstr(self.ptr(c))
                         cl = self.ptr(c + 8)
+                        if cl == ('bind', '?'): raise ValueError('its class is an import that doesn\'t exist')
                         cat['class'] = cl[1] if isinstance(cl, tuple) else (self.ro(cl) or {}).get('name')
                         if not cat['class'] and cl:  # a null class (weak-linked, missing) is skipped by the runtime too
                             raise ValueError('its class at %s can\'t be resolved' % (hex(cl) if isinstance(cl, int) else cl))
@@ -163,6 +171,32 @@ class MachO:
                         cat.update(methods=[], classMethods=[], error='category at %#x: %s' % (a + i * 8, e or type(e).__name__))
                     cats.append(cat)
         return out, cats
+
+    def swift_classes(self):
+        """_TtC-style names of the Swift classes in __swift5_types, which also has the generic ones and those listed only
+        in __objc_stublist (neither is in __objc_classlist). A private (anonymous) parent is left out, as the P33_ hash
+        is stripped anyway; a class in an extension is skipped, since its name would need the extended type."""
+        if ('__TEXT', '__swift5_types') not in self.sects: return set()
+        a, s = self.sects[('__TEXT', '__swift5_types')]
+        d, out = self.d, set()
+        for p in range(a, a + s, 4):
+            desc = p + i32(d, self.off(p))
+            if u32(d, self.off(desc)) & 0x1F != 16: continue
+            letters, names, c = '', [], desc
+            for _ in range(16):
+                kind = u32(d, self.off(c)) & 0x1F
+                if kind in (0, 16, 17, 18):  # module, class, struct, enum: name at +8
+                    names.append(self.cstr(c + 8 + i32(d, self.off(c + 8))))
+                    if kind == 0: break
+                    letters += {16: 'C', 17: 'V', 18: 'O'}[kind]
+                elif kind != 2: break  # an extension
+                v = i32(d, self.off(c + 4))  # the parent, relative and maybe indirect
+                c = c + 4 + (v & ~1)
+                if v & 1: c = self.ptr(c)
+                if not isinstance(c, int): break
+            if kind == 0:
+                out.add('_Tt' + letters + ''.join('%d%s' % (len(n.encode()), n) for n in reversed(names)))
+        return out
 
 if __name__ == '__main__':
     m = MachO(sys.argv[1])

@@ -34,6 +34,7 @@ MEMBERS = {
                                          '.vastAdController'],
     '_TtC6Twitch15PlaybackSession': ['.theaterAdController'],
     '_TtC6Twitch21TheaterViewController': ['.theaterAdController'],
+    '_TtC6Twitch25AccountMenuViewController': ['-numberOfSectionsInTableView:'],  # called directly by Settings.x
     '_TtC6Twitch34ConfigurableAccessoryTableViewCell': ['-initWithStyle:reuseIdentifier:', '-configureWithTitle:',
                                                         '.useDefaultBackgroundColor', '.customImageView'],
 }
@@ -77,7 +78,7 @@ class App:
         path = path.rstrip('/\\')
         if zipfile.is_zipfile(path):
             try: self.zip = zipfile.ZipFile(path)
-            except (zipfile.BadZipFile, OSError) as e: sys.exit('ERROR: %s is damaged: %s' % (path, e))
+            except (zipfile.BadZipFile, OSError, ValueError) as e: sys.exit('ERROR: %s is damaged: %s' % (path, e))  # ValueError: bad names
             info = next((n for n in self.zip.namelist() if re.fullmatch(r'Payload/[^/]+\.app/Info\.plist', n)), None)
             if not info: sys.exit('ERROR: no Payload/*.app in ' + path)
             self.root = info[:-len('Info.plist')]
@@ -94,7 +95,9 @@ class App:
         try:
             if self.zip: return self.zip.read(self.root + rel)
             with open(os.path.join(self.root, rel), 'rb') as f: return f.read()
-        except (KeyError, OSError, zipfile.BadZipFile, zlib.error):
+        # NotImplementedError: an unsupported compression method; RuntimeError: an encrypted member
+        except (KeyError, OSError, EOFError, NotImplementedError, RuntimeError, zipfile.BadZipFile, zlib.error,
+                lzma.LZMAError):
             sys.exit('ERROR: %s is missing or damaged in the app (did Twitch move it?)' % rel)
 
 
@@ -148,9 +151,9 @@ def main():
     # Images: the main binary, every Twitch framework, and the frameworks hooked classes live in
     images = {rel for rel in REQUIRED if rel != 'main.jsbundle'}
     for f in app.files:
-        m = re.fullmatch(r'Frameworks/((?:Twitch\w*|Apollo_\w+_PackageProduct))\.framework/\1', f)
+        m = re.fullmatch(r'Frameworks/((?:Twitch\w*|Apollo_-?\w+_PackageProduct))\.framework/\1', f)
         if m: images.add(f)  # Apollo has TKURLSessionClient's superclass (its name has a build hash)
-    classes, machos, categories = {}, {}, []
+    classes, machos, categories, swift_classes = {}, {}, [], set()
     for rel in sorted(images):
         try: machos[rel] = MachO(app.read(rel))
         except Exception as e: sys.exit('ERROR: %s isn\'t a readable Mach-O: %s' % (rel, e or type(e).__name__))
@@ -162,6 +165,8 @@ def main():
                 fail('4. new ad code', '%s: class %s can\'t be fully read (%s), so this scan is incomplete' % (
                     rel, c.get('name') or '(unnamed)', c.get('error') or 'no name'))
         categories += cats
+        try: swift_classes |= machos[rel].swift_classes()
+        except Exception as e: fail('4. new ad code', '%s: its Swift types can\'t be read (%s), so this scan is incomplete' % (rel, e or type(e).__name__))
     # Methods from categories (Swift @objc extensions compile to these) count as the class's own
     for cat in categories:
         if cat.get('error'):
@@ -269,7 +274,7 @@ def main():
             else: j += 1
         return ids[-1] if ids else name
 
-    ad = {PRIVATE_HASH.sub('', c) for c in classes if AD_NAME.search(short(c))}
+    ad = {PRIVATE_HASH.sub('', c) for c in set(classes) | swift_classes if AD_NAME.search(short(c))}
     gql_sources = [twitch.d, data['main.jsbundle'], data['Frameworks/TwitchGraphQLAPI.framework/TwitchGraphQLAPI']]
     ad |= {g for blob in gql_sources for g in gql_names(blob) if AD_NAME.search(g.split()[1])}
     for name in sorted(ad - known):
