@@ -12,8 +12,7 @@ Audits (exit 1 if any fails):
      functions it rebinds are still imported.
   4. New ad code: no ad-related class or GQL operation that isn't in tools/known-ad-names.txt.
   5. Changed ad queries: the known GQL operations' text, and their spread fragments', matches
-     tools/known-ad-queries.json. After reviewing
-     a change, accept it with --update.
+     tools/known-ad-queries.json. After reviewing a change, accept it with --update.
   6. Built dylib: when the input is a patched IPA with Frameworks/TwitchAdBlock.dylib (or --dylib is given, a
      .dylib or .deb), the commit it was built from has the same src/, include/, vendor/ and Makefile as this
      checkout, so it isn't a stale build.
@@ -170,8 +169,10 @@ def main():
             classes[name]['classMethods'] = classes[name]['classMethods'] + cat['classMethods']
     twitch = machos['Twitch']
     def plist(rel):
-        try: return plistlib.loads(app.read(rel))
+        try: p = plistlib.loads(app.read(rel))
         except Exception as e: sys.exit('ERROR: %s is damaged in the app: %s' % (rel, e))
+        if not isinstance(p, dict): sys.exit('ERROR: %s is damaged in the app: not a dictionary' % rel)
+        return p
     version = plist('Info.plist').get('CFBundleShortVersionString')
     ivs = plist('Frameworks/AmazonIVSPlayer.framework/Info.plist').get('CFBundleShortVersionString')
     print('Twitch %s, IVS %s, %d classes' % (version, ivs, len(classes)))
@@ -272,14 +273,17 @@ def main():
     texts = {}
     for blob in gql_sources:
         for k, v in gql_docs(blob).items(): texts.setdefault(k, set()).update(t.decode('utf-8', 'replace') for t in v)
-    # The known queries, plus the fragments they spread (a change there changes the query too)
-    current, todo = {}, [name for name in known & ad if name in texts]
+    # The known queries, plus the fragments they spread (a change there changes the query too). A spread is ... then
+    # ignored tokens and a name; '... on Type' is an inline fragment.
+    spread = re.compile(r'\.\.\.(?:[\s,]|#[^\n]*(?![^\n]))*([A-Za-z_]\w*)')
+    current, todo = {}, [(name, None) for name in known & ad if name in texts]
     while todo:
-        name = todo.pop()
+        name, parent = todo.pop()
         if name in current: continue
+        if name not in texts:
+            fail('5. changed ad queries', '%s spreads %s, whose text couldn\'t be read' % (parent, name)); continue
         current[name] = sorted(texts[name])
-        todo += [f for t in current[name] for f in ('fragment ' + n for n in re.findall(r'\.\.\.\s*([A-Za-z_]\w*)', t)
-                                                    if n != 'on') if f in texts]
+        todo += [('fragment ' + n, name) for t in current[name] for n in spread.findall(t) if n != 'on']
     current = dict(sorted(current.items()))
     queries_path = os.path.join(TOOLS, 'known-ad-queries.json')
     try:
@@ -287,7 +291,8 @@ def main():
     except FileNotFoundError: stored = {}
     if args.update:
         stored.update(current)  # queries gone from this build keep their old text
-        stored = {k: v for k, v in stored.items() if k in known or k in current}
+        # Drop what's no longer listed, but keep spread fragments, which aren't (this build may not spread them)
+        stored = {k: v for k, v in stored.items() if k in known or k.startswith('fragment ')}
         with io.open(queries_path, 'w', encoding='utf-8', newline='\n') as f:
             json.dump(stored, f, indent=1, sort_keys=True, ensure_ascii=False); f.write('\n')
         print('Wrote %d queries to tools/known-ad-queries.json' % len(stored))
@@ -326,7 +331,7 @@ def main():
         if built.startswith('ERROR'): fail('6. built dylib', '%s: %s' % (where, built[6:]))
         else: ok('%s built from %s' % (where, built))
 
-    print('Checked %d hook targets, %d optional ivars, %d strings, %d ad names, %s in %.1f s' % (
+    print('Checked %d hook targets, %d ivar types, %d strings, %d ad names, %s in %.1f s' % (
         n_checked, len(sum(OPTIONAL, [])) + len(READ_ANY), sum(map(len, STRINGS.values())) + len(IMPORTS), len(ad),
         where if dylib is not None else 'no dylib (patched IPA or --dylib)', time.monotonic() - t0))
     for audit in sorted(failures):
