@@ -1,7 +1,7 @@
 # Ad-related ObjC/Swift class names and GQL operations that have been reviewed. check.py fails when a
 # build has a matching name that isn't listed here: look at what it does, then add it (with a note if
 # the tweak handles it). Names are compared with file-private hashes (P33_<hex>) removed.
-# Baseline: Twitch 32.4.
+# Baseline: Twitch 32.5.
 
 # Handled by the tweak
 _TtC6Twitch27HeadlinerFollowingAdManager       # Following tab headliner, cleared via headlinerManager
@@ -86,6 +86,8 @@ fragment AdSettingsFragment
 _TtC6Twitch33DiscoveryFeedVASTAdViewController
 _TtC6Twitch36DiscoveryFeedDisplayAdViewController
 
+fragment FeedShoutClipAdTargeting             # clip metadata for targeting
+
 # Channel skin UI (fed by the ChannelSkin(s) queries above)
 _TtC6Twitch16ChannelSkinsView
 _TtC6Twitch21ChannelSkinsAnalytics
@@ -106,6 +108,7 @@ _TtC6Twitch17GifUpsellCheckout
 _TtC6Twitch20RecapPromoBannerView
 _TtC6Twitch22TheaterPromoBannerView
 _TtC6Twitch23TargetedPromoDataSource
+_TtC6Twitch32TurboUpsellSizeClassObserverView
 _TtC6Twitch23TurboUpsellMetadataView
 _TtC6Twitch24TurboUpsellTableViewCell
 _TtC6Twitch25TurboUpsellViewController
@@ -124,6 +127,10 @@ query CreatorPromotionQuery
 query CreatorLedPromoStatus
 query TargetedPromotionOffer
 query ChatLineSubsOnlyUpsellUserSubscriptionProducts
+
+# Bonus Round 2026 event and sponsor branding, left intact
+query BonusRound2026PromoTrain
+query SponsorBannerEligibility
 
 # Video ad players and overlays (client-side ads; stream ads are SSAI, handled in the playlists)
 _TtC6Twitch17StitchedAdSession

@@ -11,6 +11,9 @@
  "fragment CreatorPromotionActivationFragment": [
   "fragment CreatorPromotionActivationFragment on CreatorPromotionActivation { __typename endsAt }"
  ],
+ "fragment FeedShoutClipAdTargeting": [
+  "fragment FeedShoutClipAdTargeting on Clip {\n    id\n    language\n    broadcaster {\n      id\n    }\n    game {\n      id\n      isMature\n    }\n    contentClassificationLabels {\n      id\n    }\n  }"
+ ],
  "fragment TargetedPromotionOfferFields": [
   "fragment TargetedPromotionOfferFields on Offer {\n    id\n    tplr\n    platform\n    eligibility {\n      benefitsStartAt\n      isEligible\n      promotionInstance {\n        id\n      }\n    }\n    tagBindings {\n      key\n      value\n    }\n    giftType\n    listing {\n      chargeModel {\n        internal {\n          previewPrice {\n            id\n            currency\n            exponent\n            isTaxInclusive\n            productPricing {\n              __typename\n              ... on FixedPricing {\n                price\n                tax\n                total\n                discount {\n                  price\n                  tax\n                  total\n                }\n              }\n              ... on RangedPricing {\n                minimum\n                maximum\n                presetAmounts {\n                  amountList\n                  defaultAmount\n                }\n              }\n            }\n          }\n          plan {\n            interval {\n              duration\n              unit\n            }\n            renewalPolicy\n          }\n        }\n      }\n    }\n    promotion {\n      id\n      name\n      promoDisplay {\n        discountPercent\n        discountType\n      }\n      eligibilityFilters {\n        value\n      }\n      priority\n      promoType\n      endAt\n    }\n    quantity {\n      min\n      max\n    }\n  }"
  ],
@@ -50,6 +53,9 @@
  "query AdSettings": [
   "query AdSettings($channelID: ID!) { user(id: $channelID) { __typename ...AdSettingsFragment } }"
  ],
+ "query BonusRound2026PromoTrain": [
+  "query BonusRound2026PromoTrain($channelID: ID!) {\n    user(id: $channelID) {\n      id\n      channel {\n        id\n        hypeTrain {\n          promoExecution {\n            id\n            progress {\n              id\n              goal\n              progression\n              total\n              level {\n                id\n                value\n              }\n            }\n            config {\n              id\n              participationConversionRates {\n                action\n                source\n                value\n              }\n              difficultySettings {\n                difficulty\n                levels {\n                  id\n                  value\n                  rewards {\n                    id\n                    ... on HypeTrainEmoteReward {\n                      id\n                      emote {\n                        id\n                      }\n                    }\n                    ... on HypeTrainBadgeReward {\n                      id\n                      badge {\n                        id\n                        imageURL(size: QUADRUPLE)\n                      }\n                    }\n                  }\n                }\n              }\n            }\n            self {\n              isEligibleForRewards\n            }\n          }\n        }\n      }\n    }\n  }"
+ ],
  "query ChannelSharedPromotionOptOut": [
   "query ChannelSharedPromotionOptOut($channelID: ID!) { user(id: $channelID) { __typename settings { __typename creatorMonetizationSettings { __typename hasSharedPromotions } } } }"
  ],
@@ -70,6 +76,9 @@
  ],
  "query ShouldDeclineAd": [
   "query ShouldDeclineAd($context: AdRequestContext!) { adContext(context: $context) { __typename radToken id declineState { __typename shouldDecline reason } } }"
+ ],
+ "query SponsorBannerEligibility": [
+  "query SponsorBannerEligibility(\n    $channelID: ID!\n    $categoryID: ID\n    $cclIDs: [ID!]\n  ) {\n    sponsorBannerEligibility(\n      input: { channelID: $channelID, categoryID: $categoryID, cclIDs: $cclIDs }\n    ) {\n      shouldShowSponsorLogo\n      sponsor\n    }\n  }"
  ],
  "query TargetedPromotionOffer": [
   "query TargetedPromotionOffer($channelID: ID, $platform: OfferPlatform!) {\n    user(id: $channelID) {\n      id\n      displayName\n      subscriptionProducts {\n        id\n        tier\n        offers(platform: $platform) {\n          # Selected here as well as in the fragment: the gql lint rule that\n          # requires an id wherever one is available does not resolve\n          # same-document fragment spreads, and satisfying it in the code beats\n          # banking a suppression.\n          id\n          ...TargetedPromotionOfferFields\n        }\n      }\n    }\n  }"

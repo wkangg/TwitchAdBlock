@@ -4,9 +4,9 @@ Scripts for checking a new Twitch release against the tweak. Python 3.9+, standa
 class-dump or unzip needed.
 
 ```sh
-python -I tools/check.py tv.twitch-32.4.ipa                                  # a decrypted IPA
-python -I tools/check.py TwitchAdBlock_32.4-0.5.0.ipa                        # a patched IPA: also checks its dylib
-python -I tools/check.py tv.twitch-32.4.ipa --dylib com.level3tjg.twitchadblock_0.5.0_iphoneos-arm64.deb
+python -I tools/check.py tv.twitch-32.5.ipa                                  # a decrypted IPA
+python -I tools/check.py TwitchAdBlock_32.5-0.5.0.ipa                        # a patched IPA: also checks its dylib
+python -I tools/check.py tv.twitch-32.5.ipa --dylib com.level3tjg.twitchadblock_0.5.0_iphoneos-arm64.deb
 ```
 
 `check.py` takes an `.ipa`, a `Payload/Twitch.app`, `Payload/` or a folder holding it. It prints problems
