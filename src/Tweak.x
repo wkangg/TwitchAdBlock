@@ -222,14 +222,28 @@ static void removeHeadliners(id followingViewController) {
 }
 %end
 
-// 32.0 has no TWAppUpdatePrompt class (the prompt code is Swift only), so stop the prompt where
-// the app presents it (full screen modal)
+static BOOL viewContainsLabelWithText(UIView *view, NSString *text) {
+  if ([view isKindOfClass:UILabel.class] && [((UILabel *)view).text isEqualToString:text])
+    return YES;
+  for (UIView *subview in view.subviews) {
+    if (viewContainsLabelWithText(subview, text)) return YES;
+  }
+  return NO;
+}
+
+// Twitch presents the dedicated update screen and the optional update alert through UIKit.
 %hook UIViewController
 - (void)presentViewController:(UIViewController *)viewController
                      animated:(BOOL)animated
                    completion:(void (^)(void))completion {
   Class promptClass = objc_getClass("_TtC6Twitch29AppUpdatePromptViewController");
   if (promptClass && [viewController isKindOfClass:promptClass]) return;
+
+  Class alertClass = objc_getClass("_TtC12TwitchCoreUI19AlertViewController");
+  if (alertClass && [viewController isKindOfClass:alertClass]) {
+    NSString *updateTitle = NSLocalizedString(@"App Update Available", @"App update prompt title");
+    if (viewContainsLabelWithText(viewController.view, updateTitle)) return;
+  }
   %orig;
 }
 %end
