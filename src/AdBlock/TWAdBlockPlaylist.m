@@ -86,7 +86,9 @@ static BOOL isAdDateRange(NSString *line) {
     } else if ([line hasPrefix:@"#EXT-X-MEDIA-SEQUENCE:"]) {
       playlist->_sequence = [line substringFromIndex:22].integerValue;
     } else if ([line hasPrefix:@"#EXT-X-TWITCH-LIVE-SEQUENCE:"]) {
-      playlist->_liveSequence = [line substringFromIndex:28].integerValue;
+      // The first live segment after an ad has one too: only take the first segment's
+      if (!playlist->_liveSegments && !playlist->_adSegments)
+        playlist->_liveSequence = [line substringFromIndex:28].integerValue;
     } else if ([line hasPrefix:@"#EXT-X-CUE-OUT"]) {
       playlist->_adRanges++;
     } else if ([line hasPrefix:@"#EXT-X-DATERANGE:"]) {
@@ -193,32 +195,31 @@ BOOL TWAdBlockHasAdMarkers(NSString *text) {
          [text containsString:@"twitch-trigger"] || hasBreak(text);
 }
 
-// Live segments needed after a finished ad before it is dropped. vaft takes 2; 4 (8 s) leaves the
-// player more to buffer from
-static const NSInteger kMinLiveAfterAd = 4;
-
 // ryanbr vaft 68.5.76, 68.5.81, 68.5.118 and 68.5.139. The ad is over when Twitch marks the source
-// as live again (a twitch-stream-source range) after the last ad's start
-NSString *TWAdBlockDropFinishedAds(NSString *text, NSInteger *dropped) {
-  if (dropped) *dropped = 0;
+// as live again (a twitch-stream-source range) after the last ad's start. Twitch can drop the ad's
+// range while its last segments are still listed; then the live segments after them are enough
+NSString *TWAdBlockDropFinishedAds(NSString *text, NSInteger minLive) {
   // CUE-OUT has no date to tell whether it's over
-  if (![text containsString:@"twitch-stitched"] || [text containsString:@"#EXT-X-CUE-OUT"]) return text;
+  if (!hasBreak(text) || [text containsString:@"#EXT-X-CUE-OUT"]) return text;
   NSArray<NSString *> *all = lines(text);
   NSDate *lastAdStart, *lastAdEnd, *liveStart, *firstSegmentDate;
   BOOL allEndsKnown = YES;
   NSUInteger lastAdLine = NSNotFound;
   NSInteger segments = 0, segmentsThroughAd = 0;
+  NSTimeInterval seconds = 0, secondsThroughAd = 0;
   NSString *title;
   for (NSUInteger i = 0; i < all.count; i++) {
     NSString *line = all[i];
     if ([line hasPrefix:@"#EXTINF:"]) {
       NSRange comma = [line rangeOfString:@","];
       title = comma.location == NSNotFound ? @"" : [line substringFromIndex:comma.location + 1];
+      seconds += [line substringFromIndex:8].doubleValue;
     } else if (title && line.length && ![line hasPrefix:@"#"]) {
       segments++;
       if (![title isEqualToString:@"live"] || isAdSegmentURL(line)) {
         lastAdLine = i;
         segmentsThroughAd = segments;
+        secondsThroughAd = seconds;
       }
       title = nil;
     } else if (!firstSegmentDate && [line hasPrefix:@"#EXT-X-PROGRAM-DATE-TIME:"]) {
@@ -241,13 +242,12 @@ NSString *TWAdBlockDropFinishedAds(NSString *text, NSInteger *dropped) {
       }
     }
   }
-  if (!lastAdStart) return text;
   if (lastAdLine == NSNotFound) {
     // Only the ranges are left. A new ad's come before its segments too, but end after the first one
-    if (!allEndsKnown || !firstSegmentDate || [lastAdEnd compare:firstSegmentDate] == NSOrderedDescending)
+    if (!lastAdStart || !allEndsKnown || !firstSegmentDate || [lastAdEnd compare:firstSegmentDate] == NSOrderedDescending)
       return text;
-  } else if (!liveStart || [liveStart compare:lastAdStart] != NSOrderedDescending ||
-             segments - segmentsThroughAd < kMinLiveAfterAd) {
+  } else if (segments - segmentsThroughAd < minLive ||
+             (lastAdStart && (!liveStart || [liveStart compare:lastAdStart] != NSOrderedDescending))) {
     return text;
   }
 
@@ -260,6 +260,14 @@ NSString *TWAdBlockDropFinishedAds(NSString *text, NSInteger *dropped) {
     if ([line hasPrefix:@"#EXT-X-MEDIA-SEQUENCE:"]) {
       NSInteger sequence = [line substringFromIndex:22].integerValue + segmentsThroughAd;
       [output addObject:[NSString stringWithFormat:@"#EXT-X-MEDIA-SEQUENCE:%ld", (long)sequence]];
+      continue;
+    }
+    // Has the player start at the top, for an ad at the start of a session. Twitch drops it with the ad
+    if ([line hasPrefix:@"#EXT-X-START:"]) continue;
+    // The stream's time at the first segment
+    if ([line hasPrefix:@"#EXT-X-TWITCH-ELAPSED-SECS:"]) {
+      NSTimeInterval elapsed = [line substringFromIndex:27].doubleValue + secondsThroughAd;
+      [output addObject:[NSString stringWithFormat:@"#EXT-X-TWITCH-ELAPSED-SECS:%.3f", elapsed]];
       continue;
     }
     if (lastAdLine == NSNotFound || i > lastAdLine) {
@@ -277,7 +285,6 @@ NSString *TWAdBlockDropFinishedAds(NSString *text, NSInteger *dropped) {
       [output addObject:line];
     if (i == lastAdLine && map) [output addObject:map];
   }
-  if (dropped) *dropped = segmentsThroughAd;
   return [output componentsJoinedByString:@"\n"];
 }
 

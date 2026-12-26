@@ -81,6 +81,11 @@ static void testParser(void) {
   check(@"roll type", ads.rollType, @"MIDROLL");
   check(@"no live sequence when an ad is first", @(ads.liveSequence), @(NSNotFound));
 
+  // Each is numbered for the segment after it, and the first segment's is the playlist's
+  NSString *resumed = @"#EXT-X-TWITCH-LIVE-SEQUENCE:91\n";
+  check(@"live sequence of the first segment, not of the one after the ad",
+        @(parse(media(100, 90, 0, [@[ midroll(), live(), ad(), resumed, live() ] componentsJoinedByString:@""])).liveSequence), @90);
+
   printf("ad URLs titled live\n");
   for (NSString *path in @[ @"adsquared/1.ts", @"_404/1.ts", @"processing.ts" ])
     check(path, @(parse(media(100, 90, 0, segment(@"live", [@"https://video.test/" stringByAppendingString:path]))).adSegments), @1);
@@ -133,13 +138,17 @@ static NSString *stitchedAd(NSTimeInterval start) {
 }
 static NSString *join(NSArray<NSString *> *parts) { return [parts componentsJoinedByString:@""]; }
 static NSString *fourLive(void) { return [threeLive() stringByAppendingString:live()]; }
+static NSString *tenLive(void) { return join(@[ threeLive(), threeLive(), fourLive() ]); }
+static NSString *dateLine(NSTimeInterval seconds) {
+  return [NSString stringWithFormat:@"#EXT-X-PROGRAM-DATE-TIME:%@\n", dateString(seconds)];
+}
 
 // The live stream from seconds on, the way Twitch lists it after an ad
 static NSString *liveAgain(NSTimeInterval seconds, NSInteger liveSequence, NSString *segments) {
   return join(@[
     datedRange(@"twitch-stream-source", seconds, @",X-TV-TWITCH-STREAM-SOURCE=\"live\""), @"#EXT-X-DISCONTINUITY\n",
     [NSString stringWithFormat:@"#EXT-X-TWITCH-LIVE-SEQUENCE:%ld\n", (long)liveSequence],
-    [NSString stringWithFormat:@"#EXT-X-PROGRAM-DATE-TIME:%@\n", dateString(seconds)], segments
+    dateLine(seconds), segments
   ]);
 }
 
@@ -148,18 +157,17 @@ static NSString *afterAd(NSInteger sequence, NSString *liveAgain) {
   return [NSString stringWithFormat:@"#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:%ld\n%@", (long)sequence, liveAgain];
 }
 
-static NSString *dropAds(NSString *text) { return TWAdBlockDropFinishedAds(text, NULL); }
+static NSString *dropAds(NSString *text) { return TWAdBlockDropFinishedAds(text, 4); }
 
 static void testFinishedAds(void) {
   printf("finished ad still listed\n");
   NSString *twoAds = [ad() stringByAppendingString:ad()];
   NSString *back = liveAgain(4, 90, fourLive());
-  NSInteger dropped = -1;
-  check(@"dropped, with the segments before it",
-        TWAdBlockDropFinishedAds(media(100, 80, -2, join(@[ stitchedAd(0), live(), twoAds, back ])), &dropped), afterAd(103, back));
-  check(@"how many", @(dropped), @3);
-  check(@"counts as clean", parse(afterAd(103, back)).stateDescription, @"clean");
-  check(@"has its live number", @(parse(afterAd(103, back)).liveSequence), @90);
+  check(@"dropped, with the segments before it", dropAds(media(100, 80, -2, join(@[ stitchedAd(0), live(), twoAds, back ]))),
+        afterAd(103, back));
+  check(@"start at the top gone, and the stream's time 4 s on",
+        dropAds(media(100, 80, 0, join(@[ @"#EXT-X-START:TIME-OFFSET=0.000\n#EXT-X-TWITCH-ELAPSED-SECS:50.500\n", stitchedAd(0), twoAds, back ]))),
+        afterAd(102, [@"#EXT-X-TWITCH-ELAPSED-SECS:54.500\n" stringByAppendingString:back]));
   NSString *map = @"#EXT-X-MAP:URI=\"https://video.test/init.mp4\"\n";
   check(@"the last EXT-X-MAP is kept", dropAds(media(100, NSNotFound, 0, join(@[ stitchedAd(0), map, twoAds, back ]))),
         afterAd(102, [map stringByAppendingString:back]));
@@ -374,10 +382,11 @@ static void testFinishedAdNumbering(void) {
   backupText = media(5000, 95, 10, threeLive());
   poll(backups, @"original", media(105, 95, 10, announced()));
   backupText = nil;
-  NSString *back = liveAgain(14, 97, fourLive());
+  // The original's own number for this segment is 108
+  NSString *back = liveAgain(14, 97, tenLive());
   check(@"starts after the ad, numbered by live number",
-        poll(backups, @"original", media(105, NSNotFound, 10, join(@[ stitchedAd(10), twoAds, back ]))), afterAd(107, back));
-  check(@"same numbers once Twitch drops the ad", poll(backups, @"original", media(108, 98, 16, threeLive())),
+        poll(backups, @"original", media(106, NSNotFound, 10, join(@[ stitchedAd(10), twoAds, back ]))), afterAd(107, back));
+  check(@"same numbers once Twitch drops the ad", poll(backups, @"original", media(109, 98, 16, threeLive())),
         media(108, 98, 16, threeLive()));
 
   printf("backup whose own ad is finished but still listed\n");
@@ -388,23 +397,29 @@ static void testFinishedAdNumbering(void) {
   backupText = media(3, NSNotFound, 6, join(@[ stitchedAd(6), twoAds, back ]));
   check(@"served from after its ad", poll(backups, @"original", media(105, 95, 10, announced())), afterAd(105, back));
 
-  // Three ads of 3 s, each a 2 s and a 1 s segment: 6 numbers for 9 s, which by date would be 5
-  // After a preroll the live number is far ahead of MEDIA-SEQUENCE, so it isn't used
-  NSString *ads = join(@[ twoAds, twoAds, twoAds ]);
-  for (NSNumber *liveNumber in @[ @104, @3000 ]) {
-    printf("ads passed through (no master seen), then finished but still listed, live number %d\n", liveNumber.intValue);
-    backups = launch();
-    poll(backups, @"original", media(100, 90, 0, threeLive()));
-    check(@"ads keep their numbers", poll(backups, @"original", media(110, NSNotFound, 20, [stitchedAd(20) stringByAppendingString:ads])),
-          media(110, NSNotFound, 20, ads));
-    back = liveAgain(29, liveNumber.integerValue, fourLive());
-    NSString *finished = media(110, NSNotFound, 20, join(@[ stitchedAd(20), ads, back ]));
-    for (NSInteger i = 0; i < 3; i++)
-      check([NSString stringWithFormat:@"poll %ld counts the ad's segments", (long)i + 1], poll(backups, @"original", finished),
-            afterAd(116, back));
-    NSString *gone = media(117, liveNumber.integerValue + 1, 31, threeLive());
-    check(@"same numbers once Twitch drops the ad", poll(backups, @"original", gone), gone);
-  }
+  // From a capture: the live number went, the same segments' dates moved, then the ad's range went
+  printf("ads passed through (no master seen), then finished but still listed\n");
+  backups = launch();
+  poll(backups, @"original", media(100, 90, 0, threeLive()));
+  poll(backups, @"original", media(110, NSNotFound, 20, [stitchedAd(20) stringByAppendingString:twoAds]));
+  back = liveAgain(24, 104, tenLive());
+  check(@"ad dropped", poll(backups, @"original", media(110, NSNotFound, 20, join(@[ stitchedAd(20), twoAds, back ]))),
+        afterAd(112, back));
+  back = [dateLine(23.241) stringByAppendingString:tenLive()];
+  check(@"same numbers with new dates", poll(backups, @"original", media(110, NSNotFound, 20, join(@[ stitchedAd(20), twoAds, back ]))),
+        afterAd(112, back));
+  check(@"and without the ad's range", poll(backups, @"original", media(111, NSNotFound, 22, [ad() stringByAppendingString:back])),
+        afterAd(112, back));
+
+  // Four ad segments in 5 s (each ad ends on a short one), so by date from the first the live
+  // segment after them would be 113
+  printf("preroll passed through, then a backup\n");
+  backups = launch();
+  openMaster(backups, @"channel", @"original");
+  NSString *preroll = media(110, NSNotFound, 20, join(@[ stitchedAd(20), twoAds, twoAds, dateLine(25), live() ]));
+  poll(backups, @"original", preroll);
+  backupText = media(7, NSNotFound, 25, threeLive());
+  check(@"continues from the live segment played", poll(backups, @"original", preroll), media(114, NSNotFound, 25, threeLive()));
 }
 
 static void testSignedOutRefusal(void) {
