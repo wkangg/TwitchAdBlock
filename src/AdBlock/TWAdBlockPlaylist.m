@@ -175,12 +175,6 @@ static NSString *codecFamily(NSString *codecs) {
 }
 @end
 
-BOOL TWAdBlockHasAdMarkers(NSString *text) {
-  return [text containsString:@"twitch-stitched"] || [text containsString:@"twitch-ad-quartile"] ||
-         [text containsString:@"twitch-maf-ad"] || [text containsString:@"twitch-trigger"] ||
-         [text containsString:@"#EXT-X-CUE-OUT"];
-}
-
 // A break is on: a break range, or a segment the parser counts as an ad (Twitch can drop the range
 // while the ad's segments are still listed). Not twitch-trigger or twitch-maf-ad, which are on
 // clean polls too. A prefetch hint can point at an ad before anything else shows it (vaft)
@@ -192,6 +186,11 @@ static BOOL hasBreak(NSString *text) {
     if (line.length && (hint || ![line hasPrefix:@"#"]) && isAdSegmentURL(line)) return YES;
   }
   return NO;
+}
+
+BOOL TWAdBlockHasAdMarkers(NSString *text) {
+  return [text containsString:@"twitch-ad-quartile"] || [text containsString:@"twitch-maf-ad"] ||
+         [text containsString:@"twitch-trigger"] || hasBreak(text);
 }
 
 NSString *TWAdBlockCleanPlaylist(NSString *text, NSInteger sequence) {
