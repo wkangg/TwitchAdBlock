@@ -1,4 +1,5 @@
 #import "Tweak.h"
+#import <stdatomic.h>
 
 NSBundle *tweakBundle;
 NSUserDefaults *tweakDefaults;
@@ -33,12 +34,33 @@ NSUserDefaults *tweakDefaults;
 
 // Client-side video ad blocking
 
+// Classes without theaterAdController, which is nearly all of them: looking an ivar up by name takes the
+// runtime's lock, and this runs on every weak reference the app's Swift code reads or writes. The
+// superclass is there because a class made at runtime (KVO) can be freed and its address reused by one
+// that inherits the ivar. Threads can mix up two entries, but no superclass here has the ivar either, so
+// a match is still right. Only Twitch's own compiled classes declare the ivar; runtime ones inherit it.
+static struct {
+  _Atomic(uintptr_t) cls, superclass;
+} classesWithoutAds[1024];
+
 static void removeAdControllers(void *ptr) {
-  if (((uintptr_t)ptr & 0xFFFF800000000000) != 0) return;
-  id obj = (__bridge id)ptr;
-  Ivar theaterAdControllerIvar =
-      class_getInstanceVariable(object_getClass(obj), "theaterAdController");
-  if (!theaterAdControllerIvar) return;
+  if (!ptr || ((uintptr_t)ptr & 0xFFFF800000000000) != 0) return;
+  // Not retained: the caller keeps it alive, and it may not be an NSObject
+  __unsafe_unretained id obj = (__bridge id)ptr;
+  Class cls = object_getClass(obj);
+  uintptr_t key = (uintptr_t)cls, superclass = (uintptr_t)class_getSuperclass(cls);
+  __auto_type entry = &classesWithoutAds[(key >> 4) % 1024];
+  if (atomic_load_explicit(&entry->cls, memory_order_relaxed) == key &&
+      atomic_load_explicit(&entry->superclass, memory_order_relaxed) == superclass)
+    return;
+  Ivar theaterAdControllerIvar = class_getInstanceVariable(cls, "theaterAdController");
+  if (!theaterAdControllerIvar) {
+    atomic_store_explicit(&entry->cls, key, memory_order_relaxed);
+    atomic_store_explicit(&entry->superclass, superclass, memory_order_relaxed);
+    return;
+  }
+  // Only read here because it costs several times more than the lookup
+  if (![tweakDefaults boolForKey:@"TWAdBlockEnabled"]) return;
   id theaterAdController = object_getIvar(obj, theaterAdControllerIvar);
   // Keep in sync with MEMBERS and OPTIONAL in tools/check.py
   const char *ivars[] = {"streamDisplayAdStateManager", "streamDisplayAdPodStateManager",
@@ -59,7 +81,6 @@ static void removeAdControllers(void *ptr) {
 static void *(*orig_swift_unknownObjectWeakAssign)(void *, void *);
 static void *hook_swift_unknownObjectWeakAssign(void *ref, void *value) {
   void *result = orig_swift_unknownObjectWeakAssign(ref, value);
-  if (![tweakDefaults boolForKey:@"TWAdBlockEnabled"]) return result;
   removeAdControllers(value);
   return result;
 }
@@ -67,7 +88,6 @@ static void *hook_swift_unknownObjectWeakAssign(void *ref, void *value) {
 static void *(*orig_swift_unknownObjectWeakLoadStrong)(void *);
 static void *hook_swift_unknownObjectWeakLoadStrong(void *ref) {
   void *result = orig_swift_unknownObjectWeakLoadStrong(ref);
-  if (![tweakDefaults boolForKey:@"TWAdBlockEnabled"]) return result;
   removeAdControllers(result);
   return result;
 }
