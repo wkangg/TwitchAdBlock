@@ -1,0 +1,23 @@
+name: Tests
+
+on:
+  push:
+
+permissions:
+  contents: read
+
+jobs:
+  playlist:
+    runs-on: macos-15
+    timeout-minutes: 10
+    concurrency:
+      group: tests-${{ github.ref }}
+      cancel-in-progress: true
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Playlist tests
+        run: sh tests/run.sh
