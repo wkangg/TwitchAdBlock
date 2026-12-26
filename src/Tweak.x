@@ -72,24 +72,11 @@ static void *hook_swift_unknownObjectWeakLoadStrong(void *ref) {
   return result;
 }
 
-// Block ads in feed tab
-
-%hook _TtC9TwitchKit18TKURLSessionClient
-- (void)URLSession:(NSURLSession *)session
-          dataTask:(NSURLSessionDataTask *)dataTask
-    didReceiveData:(NSData *)data {
-  if (![tweakDefaults boolForKey:@"TWAdBlockEnabled"] &&
-      ![tweakDefaults boolForKey:@"TWAdBlockHidePromotions"])
-    return %orig;
-  %orig(session, dataTask, [data twab_responseDataForRequest:dataTask.currentRequest]);
-}
-%end
-
-// React Native's fetch: the JS theatre's ChannelSkins GQL query and the TurboUpsellButton query
-// ("Try Ad-Free" on the Following tab). A response can arrive in several chunks, none of them
-// whole JSON, so those responses are held until the task completes
-// and handed on filtered in one piece (fetch only reads the whole body anyway). Other requests,
-// which may want incremental data, pass through as they come.
+// Hide feed ads and promotions in GQL responses
+//
+// A response can arrive in several chunks, none of them whole JSON, so the responses to rewrite are
+// held until the task completes and handed on in one piece (Apollo and React Native's fetch only read
+// the whole body anyway). Other responses pass through as they come.
 static const void *kGQLBufferKey = &kGQLBufferKey;
 static const void *kGQLPassthroughKey = &kGQLPassthroughKey;
 
@@ -98,58 +85,101 @@ static BOOL isGQLTask(NSURLSessionTask *task) {
   return [url.host isEqualToString:@"gql.twitch.tv"] && [url.path isEqualToString:@"/gql"];
 }
 
-// Decided once, on a GQL task's first chunk
-static BOOL shouldHoldResponse(NSURLSessionTask *task) {
-  // Both queries are only rewritten to hide promotions
-  if (![tweakDefaults boolForKey:@"TWAdBlockHidePromotions"]) return NO;
-  static NSData *channelSkins, *turboUpsell;
-  static dispatch_once_t once;
-  dispatch_once(&once, ^{
-    channelSkins = [@"ChannelSkins" dataUsingEncoding:NSUTF8StringEncoding];
-    turboUpsell = [@"TurboUpsellButton" dataUsingEncoding:NSUTF8StringEncoding];
-  });
+// Whether the request's body has any of these strings. Decided once, on a GQL task's first chunk
+static BOOL shouldHoldResponse(NSURLSessionTask *task, NSArray<NSString *> *strings) {
+  if (!strings.count) return NO;
+  // Not currentRequest: its body is gone by the time data arrives
   NSData *body = task.originalRequest.HTTPBody;
   // No body to look at (sent as a stream): hold it, it's a small GQL response either way
   if (!body) return YES;
-  NSRange all = NSMakeRange(0, body.length);
-  return [body rangeOfData:channelSkins options:0 range:all].length ||
-         [body rangeOfData:turboUpsell options:0 range:all].length;
+  for (NSString *string in strings)
+    if ([body rangeOfData:[string dataUsingEncoding:NSUTF8StringEncoding]
+                  options:0
+                    range:NSMakeRange(0, body.length)].length)
+      return YES;
+  return NO;
 }
 
+// YES if the chunk was held. NO for other requests (images, other APIs), a response that isn't held,
+// our own flush, or another tweak re-sending it after we've flushed
+static BOOL holdChunk(NSURLSessionDataTask *task, NSData *data, NSArray<NSString *> *strings) {
+  if (!isGQLTask(task) || objc_getAssociatedObject(task, kGQLPassthroughKey)) return NO;
+  NSMutableData *buffer = objc_getAssociatedObject(task, kGQLBufferKey);
+  if (!buffer) {
+    if (!shouldHoldResponse(task, strings)) {
+      // So a later chunk isn't held after this one went through (a setting turned on mid-response)
+      objc_setAssociatedObject(task, kGQLPassthroughKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+      return NO;
+    }
+    buffer = [NSMutableData data];
+    objc_setAssociatedObject(task, kGQLBufferKey, buffer, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+  }
+  [buffer appendData:data];
+  return YES;
+}
+
+// The held response of a task that completed, or nil. From here on the task's data passes through
+static NSData *takeHeldResponse(NSURLSessionTask *task) {
+  NSMutableData *buffer = objc_getAssociatedObject(task, kGQLBufferKey);
+  if (!buffer) return nil;
+  objc_setAssociatedObject(task, kGQLBufferKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+  // Stays set: a tweak hooked inside this one (Freemote) can hold the body and re-send it after
+  // this returns, and that must reach the app rather than be held again
+  objc_setAssociatedObject(task, kGQLPassthroughKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+  return buffer.length && [task isKindOfClass:NSURLSessionDataTask.class] ? buffer : nil;
+}
+
+// Native screens: the feed's ads (FeedItems query) and the sponsor banner (ChannelSkin query)
+%hook _TtC9TwitchKit18TKURLSessionClient
+- (void)URLSession:(NSURLSession *)session
+          dataTask:(NSURLSessionDataTask *)dataTask
+    didReceiveData:(NSData *)data {
+  NSMutableArray *strings = [NSMutableArray array];
+  // The operation's name, or the field in its text; ActivityFeedItems is another query
+  if ([tweakDefaults boolForKey:@"TWAdBlockEnabled"])
+    [strings addObjectsFromArray:@[ @"\"FeedItems\"", @"feedItems(" ]];
+  if ([tweakDefaults boolForKey:@"TWAdBlockHidePromotions"])
+    [strings addObjectsFromArray:@[ @"ChannelSkin", @"TurboUpsellButton" ]];
+  if (holdChunk(dataTask, data, strings)) return;
+  // A held response comes back through here whole, so this filters it too
+  %orig(session, dataTask, [data twab_responseDataForRequest:dataTask.originalRequest]);
+}
+%end
+
+// TKURLSessionClient inherits this method. Hooked here and not on the subclass, where %orig would be a
+// copy of Apollo's method that can skip Freemote's hook on it, losing the responses Freemote holds
+%hook _TtC6Apollo16URLSessionClient
+- (void)URLSession:(NSURLSession *)session
+                    task:(NSURLSessionTask *)task
+    didCompleteWithError:(NSError *)error {
+  // On an error too: Apollo passes what arrived along with it
+  NSData *held = takeHeldResponse(task);
+  if (held) [self URLSession:session dataTask:(NSURLSessionDataTask *)task didReceiveData:held];
+  %orig;
+}
+%end
+
+// React Native's fetch: the JS theatre's ChannelSkins GQL query and the TurboUpsellButton query
+// ("Try Ad-Free" on the Following tab)
 %hook RCTHTTPRequestHandler
 - (void)URLSession:(NSURLSession *)session
           dataTask:(NSURLSessionDataTask *)dataTask
     didReceiveData:(NSData *)data {
-  // Other requests (images, other APIs) are never held
-  if (!isGQLTask(dataTask)) return %orig;
-  // Not held, our own flush below, or another tweak re-sending it after we've flushed
-  if (objc_getAssociatedObject(dataTask, kGQLPassthroughKey)) return %orig;
-  NSMutableData *buffer = objc_getAssociatedObject(dataTask, kGQLBufferKey);
-  if (!buffer) {
-    if (!shouldHoldResponse(dataTask)) {
-      // So a later chunk isn't held after this one went through (Hide Promotions turned on mid-response)
-      objc_setAssociatedObject(dataTask, kGQLPassthroughKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-      return %orig;
-    }
-    buffer = [NSMutableData data];
-    objc_setAssociatedObject(dataTask, kGQLBufferKey, buffer, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-  }
-  [buffer appendData:data];
+  // Both queries are only rewritten to hide promotions
+  NSArray *strings = [tweakDefaults boolForKey:@"TWAdBlockHidePromotions"]
+                         ? @[ @"ChannelSkins", @"TurboUpsellButton" ]
+                         : @[];
+  if (!holdChunk(dataTask, data, strings)) %orig;
 }
 - (void)URLSession:(NSURLSession *)session
                     task:(NSURLSessionTask *)task
     didCompleteWithError:(NSError *)error {
-  NSMutableData *buffer = objc_getAssociatedObject(task, kGQLBufferKey);
-  if (!buffer) return %orig;
-  objc_setAssociatedObject(task, kGQLBufferKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-  // Stays set: a tweak hooked inside this one (Freemote) can hold the body and re-send it after
-  // this returns, and that must reach React Native rather than be held again
-  objc_setAssociatedObject(task, kGQLPassthroughKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+  NSData *held = takeHeldResponse(task);
   // A failed request's body isn't read, so it's dropped
-  if (!error && buffer.length && [task isKindOfClass:NSURLSessionDataTask.class])
+  if (held && !error)
     [self URLSession:session
               dataTask:(NSURLSessionDataTask *)task
-        didReceiveData:[buffer twab_responseDataForRequest:task.originalRequest]];
+        didReceiveData:[held twab_responseDataForRequest:task.originalRequest]];
   %orig;
 }
 %end
