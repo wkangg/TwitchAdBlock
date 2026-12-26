@@ -25,6 +25,8 @@ on:
 permissions:
   contents: read
 
+# Actions and theos-jailed are pinned to commits, so a moved tag or branch can't swap their code. Theos and its SDKs still
+# follow their default branches.
 jobs:
   deb:
     if: ${{ github.event_name == 'push' }}
@@ -34,7 +36,7 @@ jobs:
       cancel-in-progress: true
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Get package info
         id: package_info
@@ -46,13 +48,13 @@ jobs:
         run: echo "theos_heads=$(git ls-remote https://github.com/theos/theos HEAD | cut -f 1)-$(git ls-remote https://github.com/theos/sdks HEAD | cut -f 1)" >> $GITHUB_ENV
 
       - name: Cache theos
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ github.workspace }}/theos
           key: ${{ runner.os }}-${{ env.theos_heads }}
 
       - name: Setup theos
-        uses: Randomblock1/theos-action@v1
+        uses: Randomblock1/theos-action@184d67154adbc25eb9b11694b9a51fdb55dee51d # v1.6
 
       - name: Build rootless deb
         run: make package
@@ -66,7 +68,7 @@ jobs:
           FINALPACKAGE: 1
 
       - name: Upload artifacts
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ steps.package_info.outputs.id }}_${{ steps.package_info.outputs.version }}
           path: packages/*.deb
@@ -75,14 +77,14 @@ jobs:
   ipa:
     if: ${{ github.event_name == 'workflow_dispatch' }}
     runs-on: ubuntu-24.04
-    permissions:
-      # Create release
-      contents: write
+    outputs:
+      name: ${{ steps.ipa_name.outputs.name }}
+      tag: v${{ steps.ipa_info.outputs.version }}-${{ steps.package_info.outputs.version }}
 
     steps:
-      # This job's token can write, and it runs theos-jailed's install script and Freemote's build, so the checkouts don't
-      # leave the token in git config. Nothing here pushes.
-      - uses: actions/checkout@v7
+      # This job runs theos-jailed's install script and Freemote's build, so the checkouts don't leave the token in git
+      # config. Nothing here pushes.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
@@ -127,18 +129,20 @@ jobs:
         run: echo "theos_heads=$(git ls-remote https://github.com/theos/theos HEAD | cut -f 1)-$(git ls-remote https://github.com/theos/sdks HEAD | cut -f 1)" >> $GITHUB_ENV
 
       - name: Cache theos
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ github.workspace }}/theos
           key: ${{ runner.os }}-${{ env.theos_heads }}
 
       - name: Setup theos
-        uses: Randomblock1/theos-action@v1
+        uses: Randomblock1/theos-action@184d67154adbc25eb9b11694b9a51fdb55dee51d # v1.6
 
       - name: Checkout theos-jailed
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: level3tjg/theos-jailed
+          # master as of 2024-06-14 (it has no tags); this also fixes its submodules' commits
+          ref: 2a861c0fbdf1306050c3a8bc02dc01e12ae9b3a3
           path: theos-jailed
           submodules: recursive
           persist-credentials: false
@@ -162,7 +166,7 @@ jobs:
 
       - name: Checkout Freemote
         if: ${{ inputs.bundle_freemote }}
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: wkangg/Freemote
           ref: ${{ inputs.freemote_ref }}
@@ -198,18 +202,33 @@ jobs:
           echo "name=$name" >> $GITHUB_OUTPUT
 
       - name: Upload artifacts
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ steps.ipa_name.outputs.name }}
           path: packages/*.ipa
           if-no-files-found: error
 
+  # Separate from the build, so nothing the build runs gets a token that can write
+  release:
+    if: ${{ inputs.create_release }}
+    needs: ipa
+    runs-on: ubuntu-24.04
+    permissions:
+      # Create release
+      contents: write
+
+    steps:
+      - name: Download IPA artifact
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ needs.ipa.outputs.name }}
+          path: packages
+
       - name: Create release
-        if: ${{ inputs.create_release }}
-        uses: softprops/action-gh-release@v3
+        uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3.1.1
         with:
           draft: true
           files: packages/*.ipa
-          tag_name: v${{ steps.ipa_info.outputs.version }}-${{ steps.package_info.outputs.version }}
+          tag_name: ${{ needs.ipa.outputs.tag }}
           # The commit that was built, not the default branch when the draft is published
           target_commitish: ${{ github.sha }}
