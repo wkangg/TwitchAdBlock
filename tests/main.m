@@ -264,11 +264,18 @@ static void testNumbering(void) {
   NSString *caughtUp = media(3573, 3573, 29.071, threeLive());
   check(@"live number used again once MEDIA-SEQUENCE catches up", poll(backups, @"original", caughtUp), caughtUp);
 
-  // Ads that reach the player use up more numbers than the live time they replace, so the old live
-  // offset would send the player back
-  printf("ads passed through (no backup), then live again\n");
+  printf("no backup at the start of a midroll\n");
   backups = launch();
   openMaster(backups, @"channel", @"original");
+  NSString *beforeBreak = media(100, 90, 0, threeLive());
+  poll(backups, @"original", beforeBreak);
+  check(@"the last clean playlist again, not the ad",
+        poll(backups, @"original", media(105, NSNotFound, 10, [midroll() stringByAppendingString:ad()])), beforeBreak);
+
+  // Ads that reach the player use up more numbers than the live time they replace, so the old live
+  // offset would send the player back
+  printf("ads passed through (no master seen, so no backup), then live again\n");
+  backups = launch();
   poll(backups, @"original", media(100, 90, 0, threeLive()));
   NSString *ads = [ad() stringByAppendingString:ad()];
   check(@"ads keep their numbers", poll(backups, @"original", media(110, NSNotFound, 20, [midroll() stringByAppendingString:ads])),
