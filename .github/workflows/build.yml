@@ -103,9 +103,9 @@ jobs:
           sudo apt install -y rsync llvm xmlstarlet libplist-utils
 
       - name: Download IPA
-        env:
-          IPA_URL: ${{ inputs.ipa_url }}
         run: |
+          # Not passed in through env: the log prints that before the mask applies, and the logs are public
+          IPA_URL=$(jq -r .inputs.ipa_url "$GITHUB_EVENT_PATH")
           echo "::add-mask::$IPA_URL"
           # Some file hosts (e.g. catbox) drop long transfers; resume until the file is complete
           for attempt in $(seq 1 3); do
