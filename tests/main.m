@@ -405,7 +405,7 @@ static void testFinishedAdNumbering(void) {
   back = liveAgain(24, 104, tenLive());
   check(@"ad dropped", poll(backups, @"original", media(110, NSNotFound, 20, join(@[ stitchedAd(20), twoAds, back ]))),
         afterAd(112, back));
-  back = [dateLine(23.241) stringByAppendingString:tenLive()];
+  back = join(@[ datedRange(@"twitch-stream-source", 23.241, @",X-TV-TWITCH-STREAM-SOURCE=\"live\""), dateLine(23.241), tenLive() ]);
   check(@"same numbers with new dates", poll(backups, @"original", media(110, NSNotFound, 20, join(@[ stitchedAd(20), twoAds, back ]))),
         afterAd(112, back));
   check(@"and without the ad's range", poll(backups, @"original", media(111, NSNotFound, 22, [ad() stringByAppendingString:back])),
