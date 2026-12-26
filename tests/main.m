@@ -138,7 +138,7 @@ static NSString *stitchedAd(NSTimeInterval start) {
 }
 static NSString *join(NSArray<NSString *> *parts) { return [parts componentsJoinedByString:@""]; }
 static NSString *fourLive(void) { return [threeLive() stringByAppendingString:live()]; }
-static NSString *tenLive(void) { return join(@[ threeLive(), threeLive(), fourLive() ]); }
+static NSString *twelveLive(void) { return join(@[ fourLive(), fourLive(), fourLive() ]); }
 static NSString *dateLine(NSTimeInterval seconds) {
   return [NSString stringWithFormat:@"#EXT-X-PROGRAM-DATE-TIME:%@\n", dateString(seconds)];
 }
@@ -383,7 +383,7 @@ static void testFinishedAdNumbering(void) {
   poll(backups, @"original", media(105, 95, 10, announced()));
   backupText = nil;
   // The original's own number for this segment is 108
-  NSString *back = liveAgain(14, 97, tenLive());
+  NSString *back = liveAgain(14, 97, twelveLive());
   check(@"starts after the ad, numbered by live number",
         poll(backups, @"original", media(106, NSNotFound, 10, join(@[ stitchedAd(10), twoAds, back ]))), afterAd(107, back));
   check(@"same numbers once Twitch drops the ad", poll(backups, @"original", media(109, 98, 16, threeLive())),
@@ -396,23 +396,26 @@ static void testFinishedAdNumbering(void) {
   back = liveAgain(10, 95, fourLive());
   backupText = media(3, NSNotFound, 6, join(@[ stitchedAd(6), twoAds, back ]));
   check(@"served from after its ad", poll(backups, @"original", media(105, 95, 10, announced())), afterAd(105, back));
+  back = liveAgain(10.759, 95, fourLive());
+  backupText = media(3, NSNotFound, 6, join(@[ stitchedAd(6), twoAds, back ]));
+  check(@"same numbers with new dates", poll(backups, @"original", media(106, 96, 12, announced())), afterAd(105, back));
 
   // From a capture: the live number went, the same segments' dates moved, then the ad's range went
   printf("ads passed through (no master seen), then finished but still listed\n");
   backups = launch();
   poll(backups, @"original", media(100, 90, 0, threeLive()));
   poll(backups, @"original", media(110, NSNotFound, 20, [stitchedAd(20) stringByAppendingString:twoAds]));
-  back = liveAgain(24, 104, tenLive());
+  back = liveAgain(24, 104, twelveLive());
   check(@"ad dropped", poll(backups, @"original", media(110, NSNotFound, 20, join(@[ stitchedAd(20), twoAds, back ]))),
         afterAd(112, back));
-  back = join(@[ datedRange(@"twitch-stream-source", 23.241, @",X-TV-TWITCH-STREAM-SOURCE=\"live\""), dateLine(23.241), tenLive() ]);
+  back = join(@[ datedRange(@"twitch-stream-source", 24.759, @",X-TV-TWITCH-STREAM-SOURCE=\"live\""), dateLine(24.759), twelveLive() ]);
   check(@"same numbers with new dates", poll(backups, @"original", media(110, NSNotFound, 20, join(@[ stitchedAd(20), twoAds, back ]))),
         afterAd(112, back));
   check(@"and without the ad's range", poll(backups, @"original", media(111, NSNotFound, 22, [ad() stringByAppendingString:back])),
         afterAd(112, back));
 
-  // Four ad segments in 5 s (each ad ends on a short one), so by date from the first the live
-  // segment after them would be 113
+  // Four ad segments in 5 s (each ad ends on a short one): by date from the first of them, the backup
+  // would start at 111 and replay the live segment at 25 s, which was 114
   printf("preroll passed through, then another quality, then a backup\n");
   backups = launch();
   openMaster(backups, @"channel", @"original");
@@ -421,8 +424,8 @@ static void testFinishedAdNumbering(void) {
   openMaster(backups, @"channel", @"720p");
   check(@"the same playlist in another quality keeps its numbers", poll(backups, @"720p", preroll),
         media(110, NSNotFound, 20, join(@[ twoAds, twoAds, dateLine(25), live() ])));
-  backupText = media(7, NSNotFound, 25, threeLive());
-  check(@"continues from the live segment played", poll(backups, @"original", preroll), media(114, NSNotFound, 25, threeLive()));
+  backupText = media(7, NSNotFound, 21, threeLive());
+  check(@"continues from the live segment played", poll(backups, @"original", preroll), media(112, NSNotFound, 21, threeLive()));
 }
 
 // The live number before the ads doesn't count them, so by it the backup would get 112

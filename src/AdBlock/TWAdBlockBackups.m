@@ -59,10 +59,10 @@ static const NSTimeInterval kRequestTimeout = 1.5;
 static const NSTimeInterval kStalePlaylistLifetime = 10;
 // How far a backup's newest segment may be dated before the stream's (vaft's figure)
 static const NSTimeInterval kMaxBackupLag = 20;
-// Live segments that must follow a finished ad before it's cut out. The original waits for 20 s of
-// them: until then a backup covers the break, and one that runs nearly kMaxBackupLag behind still
-// meets the original's first segment. A backup is the alternative to the ad, so it needs less (vaft takes 2)
-static const NSInteger kMinLiveInOriginal = 10;
+// Live segments that must follow a finished ad before it's cut out. The original waits for 24 s of
+// them: until then a backup covers the break, and one that ran kMaxBackupLag behind at the last poll
+// still meets the original's first segment. A backup is the alternative to the ad, so it needs less (vaft takes 2)
+static const NSInteger kMinLiveInOriginal = 12;
 static const NSInteger kMinLiveInBackup = 4;
 // Types refused signed out, with none accepted in between, before a channel's backups are requested
 // signed in
@@ -123,9 +123,9 @@ static NSString *queryEncode(NSString *value) {
 @property(nonatomic, assign) NSInteger lastSequence;
 // The player's number minus the stream's live number, NSNotFound until a playlist had one
 @property(nonatomic, assign) NSInteger liveOffset;
-// Set while the last playlist served was an original: its path, and the player's number minus its own
-@property(nonatomic, copy) NSString *originalPath;
-@property(nonatomic, assign) NSInteger originalOffset;
+// The last playlist served (the original or a backup): its path, and the player's number minus its own
+@property(nonatomic, copy) NSString *path;
+@property(nonatomic, assign) NSInteger offset;
 @end
 @implementation TWAdBlockSequenceReference
 @end
@@ -281,15 +281,7 @@ NSString *const TWAdBlockBackupRequestKey = @"TWAdBlockBackupRequest";
       // stitched timeline the player now plays) until the next live playlist sets a new offset
       if (playlist.adSegments) reference.liveOffset = NSNotFound;
       NSString *how;
-      NSInteger sequence;
-      if ([reference.originalPath isEqualToString:URL.path]) {
-        // The player is still on this playlist, and a segment's MEDIA-SEQUENCE never changes in it.
-        // Its live number can disappear and its dates can move for the same segments
-        sequence = playlist.sequence + reference.originalOffset;
-        how = @"same playlist";
-      } else {
-        sequence = [self sequenceForPlaylist:playlist alignedTo:reference how:&how];
-      }
+      NSInteger sequence = [self sequenceForPlaylist:playlist path:URL.path alignedTo:reference how:&how];
       if (sequence == NSNotFound) return serveOriginal(original);
       NSInteger offset = sequence - playlist.sequence;
       if (offset != self.offsets[URL.path].integerValue)
@@ -298,11 +290,9 @@ NSString *const TWAdBlockBackupRequestKey = @"TWAdBlockBackupRequest";
                      how);
       if (self.offsets.count > 1000) [self.offsets removeAllObjects];
       self.offsets[URL.path] = @(offset);
-      [self remember:playlist servedAs:sequence in:reference];
+      [self remember:playlist path:URL.path servedAs:sequence in:reference];
       // Remembered from live segments before the ads
       if (playlist.adSegments) reference.liveOffset = NSNotFound;
-      reference.originalPath = URL.path;
-      reference.originalOffset = offset;
       serveOriginal(offset || hasMarkers ? TWAdBlockCleanPlaylist(text, sequence) : text);
     };
     // Swap from the announcing poll on (an ad range before any ad segment), like vaft does:
@@ -487,11 +477,12 @@ NSString *const TWAdBlockBackupRequestKey = @"TWAdBlockBackupRequest";
                                  [self referenceForPlaylist:playlist path:path];
                              NSString *how = @"no reference";
                              NSInteger sequence = reference ? [self sequenceForPlaylist:backup
+                                                                                   path:variant.URL.path
                                                                               alignedTo:reference
                                                                                     how:&how]
                                                             : NSNotFound;
                              if (sequence != NSNotFound)
-                               [self remember:backup servedAs:sequence in:reference];
+                               [self remember:backup path:variant.URL.path servedAs:sequence in:reference];
                              TWAdBlockLog(@"BACKUP %@ %@ %@: clean, serving seq %ld (own %ld, %@)",
                                           info.channel, type, variant.video ?: variant.resolution,
                                           (long)sequence, (long)backup.sequence, how);
@@ -505,16 +496,17 @@ NSString *const TWAdBlockBackupRequestKey = @"TWAdBlockBackupRequest";
 // segment that starts between two of the player's goes to the later number, so the player
 // replays a fraction of a second instead of skipping it (sources can be ~0.25 s apart). shift is
 // how far the segment starts after the moment its number stands for (<= 0 replays).
-- (NSInteger)sequenceForDate:(NSDate *)date
-                   alignedTo:(TWAdBlockSequenceReference *)reference
-                       shift:(NSTimeInterval *)shift {
+- (NSInteger)sequenceForFirstSegmentOf:(TWAdBlockMediaPlaylist *)playlist
+                             alignedTo:(TWAdBlockSequenceReference *)reference
+                                 shift:(NSTimeInterval *)shift {
+  NSDate *date = playlist.firstSegmentDate;
   *shift = 0;
   if (!date || !reference.date || reference.sequence == NSNotFound) return NSNotFound;
   NSTimeInterval interval = [date timeIntervalSinceDate:reference.date];
   NSInteger sequence = reference.sequence;
-  // From the nearer end: another quality of the same playlist starts at the first segment, a backup
-  // that takes over after the ads near the last
-  if (reference.lastDate && fabs([date timeIntervalSinceDate:reference.lastDate]) < fabs(interval)) {
+  // A playlist without ads goes on from the last segment. One with them is another quality of the
+  // same break: count from the nearer end, so as few short segments as possible are in between
+  if (reference.lastDate && (!playlist.adSegments || fabs([date timeIntervalSinceDate:reference.lastDate]) < fabs(interval))) {
     interval = [date timeIntervalSinceDate:reference.lastDate];
     sequence = reference.lastSequence;
   }
@@ -531,10 +523,17 @@ NSString *const TWAdBlockBackupRequestKey = @"TWAdBlockBackupRequest";
 // segment after a break got the next number and the player replayed a 2 s segment. how says
 // which way and the date shift (> 0: the segment's date is after the moment its number stands for)
 - (NSInteger)sequenceForPlaylist:(TWAdBlockMediaPlaylist *)playlist
+                            path:(NSString *)path
                        alignedTo:(TWAdBlockSequenceReference *)reference
                              how:(NSString **)how {
+  // The player is still on this playlist, and a segment's MEDIA-SEQUENCE never changes in it. Its live
+  // number can disappear and its dates can move for the same segments
+  if (playlist.sequence != NSNotFound && [reference.path isEqualToString:path]) {
+    *how = @"same playlist";
+    return playlist.sequence + reference.offset;
+  }
   NSTimeInterval shift;
-  NSInteger byDate = [self sequenceForDate:playlist.firstSegmentDate alignedTo:reference shift:&shift];
+  NSInteger byDate = [self sequenceForFirstSegmentOf:playlist alignedTo:reference shift:&shift];
   if (playlist.liveSequence == NSNotFound || reference.liveOffset == NSNotFound) {
     *how = [NSString stringWithFormat:@"by date, %+.3f s", shift];
     return byDate;
@@ -562,18 +561,19 @@ NSString *const TWAdBlockBackupRequestKey = @"TWAdBlockBackupRequest";
   if (self.references.count > 1000) [self.references removeAllObjects];
   reference = [[TWAdBlockSequenceReference alloc] init];
   reference.liveOffset = NSNotFound;
-  [self remember:playlist servedAs:playlist.sequence in:reference];
-  reference.originalPath = path;
+  [self remember:playlist path:path servedAs:playlist.sequence in:reference];
   self.references[key] = reference;
   return reference;
 }
 
 - (void)remember:(TWAdBlockMediaPlaylist *)playlist
+            path:(NSString *)path
         servedAs:(NSInteger)sequence
               in:(TWAdBlockSequenceReference *)reference {
   reference.date = playlist.firstSegmentDate;
   reference.sequence = sequence;
-  reference.originalPath = nil;
+  reference.path = playlist.sequence != NSNotFound && sequence != NSNotFound ? path : nil;
+  if (reference.path) reference.offset = sequence - playlist.sequence;
   reference.lastDate = nil;
   if (playlist.adSegments && sequence != NSNotFound) {
     reference.lastDate = playlist.lastSegmentDate;
