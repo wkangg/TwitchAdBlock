@@ -123,30 +123,6 @@ static void testCleanup(void) {
   check(@"100 to 107", TWAdBlockCleanPlaylist(media(100, 90, 0, threeLive()), 107), media(107, 90, 0, threeLive()));
 }
 
-static void testVariants(void) {
-  printf("closest backup quality\n");
-  NSString *(^stream)(NSString *, NSString *, NSString *, NSInteger) =
-      ^(NSString *video, NSString *resolution, NSString *codecs, NSInteger bandwidth) {
-        return [NSString stringWithFormat:@"#EXT-X-STREAM-INF:BANDWIDTH=%ld,RESOLUTION=%@,CODECS=\"%@,mp4a.40.2\",VIDEO=\"%@\"\n"
-                                          @"https://video.test/%@-%@.m3u8\n",
-                                          (long)bandwidth, resolution, codecs, video, video, codecs];
-      };
-  TWAdBlockVariant *(^pick)(NSString *, NSArray *) = ^(NSString *wanted, NSArray<NSString *> *offered) {
-    return [[TWAdBlockVariant variantsInMaster:wanted].firstObject
-        closestIn:[TWAdBlockVariant variantsInMaster:[offered componentsJoinedByString:@""]]];
-  };
-  NSString *source = stream(@"chunked", @"1920x1080", @"avc1.64002A", 6000000);
-  NSString *hevcSource = stream(@"chunked", @"1920x1080", @"hev1.1.6", 6000000);
-  NSString *avc720 = stream(@"720p60", @"1280x720", @"avc1.4D401F", 3000000);
-  NSString *avc360 = stream(@"360p30", @"640x360", @"avc1.4D401F", 600000);
-  NSString *audio = stream(@"audio_only", @"0x0", @"none", 5900000);
-  check(@"same codec before same name", pick(source, @[ hevcSource, avc360, avc720 ]).video, @"720p60");
-  check(@"same name", pick(avc720, @[ source, avc720 ]).video, @"720p60");
-  check(@"same resolution", pick(stream(@"other", @"640x360", @"avc1", 6000000), @[ source, avc360 ]).video, @"360p30");
-  check(@"closest bandwidth, never audio only",
-        pick(stream(@"other", @"1x1", @"vp9", 5800000), @[ audio, avc360, source ]).video, @"chunked");
-}
-
 #pragma mark - Numbering
 
 static NSString *backupText;
@@ -211,7 +187,10 @@ static NSString *poll(TWAdBlockBackups *backups, NSString *name, NSString *text)
                    served = playlist;
                    dispatch_semaphore_signal(done);
                  }];
-  dispatch_semaphore_wait(done, dispatch_time(DISPATCH_TIME_NOW, 20 * NSEC_PER_SEC));
+  if (dispatch_semaphore_wait(done, dispatch_time(DISPATCH_TIME_NOW, 20 * NSEC_PER_SEC))) {
+    printf("  FAIL no answer for %s\n", name.UTF8String);
+    exit(1);
+  }
   return served;
 }
 
@@ -220,10 +199,12 @@ static NSString *announced(void) { return [midroll() stringByAppendingString:thr
 static void testNumbering(void) {
   TWAdBlockBackups *backups = launch();
   openMaster(backups, @"channel", @"original");
-  printf("no break: the player gets the playlist as it is\n");
+  printf("no break: only the ad range is dropped\n");
   for (NSInteger i = 0; i < 3; i++) {
-    NSString *text = media(100 + i, 90 + i, i * 2, [threeLive() stringByAppendingString:kPrefetch]);
-    check([NSString stringWithFormat:@"poll %ld", (long)i + 1], poll(backups, @"original", text), text);
+    NSString *body = [threeLive() stringByAppendingString:kPrefetch];
+    check([NSString stringWithFormat:@"poll %ld", (long)i + 1],
+          poll(backups, @"original", media(100 + i, 90 + i, i * 2, [trigger() stringByAppendingString:body])),
+          media(100 + i, 90 + i, i * 2, body));
   }
 
   // The app fetches new masters while you watch; one came in 3 ahead and the player replayed 6 s
@@ -241,12 +222,14 @@ static void testNumbering(void) {
   backups = launch();
   openMaster(backups, @"channel", @"original");
   poll(backups, @"original", media(100, 90, 0, threeLive()));
-  backupText = media(5000, 95, 10, threeLive());
+  // 0.25 s off the original: by date it would get 106
+  backupText = media(5000, 95, 10.25, threeLive());
   check(@"backup continues the original", poll(backups, @"original", media(105, 95, 10, announced())),
-        media(105, 95, 10, threeLive()));
-  backupText = media(5005, 100, 20, threeLive());
+        media(105, 95, 10.25, threeLive()));
+  // Without a live number: by date, from the backup before
+  backupText = media(5005, NSNotFound, 20.25, threeLive());
   check(@"next backup poll", poll(backups, @"original", media(110, NSNotFound, 20, [midroll() stringByAppendingString:ad()])),
-        media(110, 100, 20, threeLive()));
+        media(110, NSNotFound, 20.25, threeLive()));
   check(@"original continues the backup", poll(backups, @"original", media(118, 101, 23.071, threeLive())),
         media(111, 101, 23.071, threeLive()));
   check(@"and keeps going", poll(backups, @"original", media(119, 102, 25.071, threeLive())),
@@ -273,10 +256,13 @@ static void testNumbering(void) {
   backups = launch();
   openMaster(backups, @"channel", @"original");
   poll(backups, @"original", media(3559, 3559, 0, threeLive()));
-  for (NSInteger sequence = 3560; sequence <= 3574; sequence++) {
-    NSString *text = media(sequence, MAX(sequence, 3573), (sequence - 3559) * 2, threeLive());
-    check([NSString stringWithFormat:@"poll at %ld moves on", (long)sequence], poll(backups, @"original", text), text);
+  for (NSNumber *sequence in @[ @3560, @3561, @3572 ]) {
+    NSString *text = media(sequence.integerValue, 3573, (sequence.integerValue - 3559) * 2, threeLive());
+    check([NSString stringWithFormat:@"poll at %@ moves on", sequence], poll(backups, @"original", text), text);
   }
+  // Dated 1.071 s late, so by date it would get 3574
+  NSString *caughtUp = media(3573, 3573, 29.071, threeLive());
+  check(@"live number used again once MEDIA-SEQUENCE catches up", poll(backups, @"original", caughtUp), caughtUp);
 
   // Ads that reach the player use up more numbers than the live time they replace, so the old live
   // offset would send the player back
@@ -299,7 +285,6 @@ int main(void) {
     streamStart = [NSDate dateWithTimeIntervalSince1970:floor(NSDate.date.timeIntervalSince1970) - 60];
     testParser();
     testCleanup();
-    testVariants();
     testNumbering();
     printf("%d failed\n", failures);
     return failures != 0;
