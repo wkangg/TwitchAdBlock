@@ -60,8 +60,8 @@ static const NSTimeInterval kStalePlaylistLifetime = 10;
 // How far a backup's newest segment may be dated before the stream's (vaft's figure)
 static const NSTimeInterval kMaxBackupLag = 20;
 // Live segments that must follow a finished ad before it's cut out. The original waits for 20 s of
-// them: until then a backup covers the break, and one that runs kMaxBackupLag behind still meets the
-// original's first segment. A backup is the alternative to the ad, so it needs less (vaft takes 2)
+// them: until then a backup covers the break, and one that runs nearly kMaxBackupLag behind still
+// meets the original's first segment. A backup is the alternative to the ad, so it needs less (vaft takes 2)
 static const NSInteger kMinLiveInOriginal = 10;
 static const NSInteger kMinLiveInBackup = 4;
 // Types refused signed out, with none accepted in between, before a channel's backups are requested
@@ -112,11 +112,15 @@ static NSString *queryEncode(NSString *value) {
 @implementation TWAdBlockMediaInfo
 @end
 
-// A channel's numbering: a segment of the last playlist served (for lining up by date) and the live
-// number offset
+// A channel's numbering: the first segment of the last playlist served (for lining up by date)
+// and the live number offset
 @interface TWAdBlockSequenceReference : NSObject
 @property(nonatomic, strong) NSDate *date;
 @property(nonatomic, assign) NSInteger sequence;
+// The last segment too when that playlist had ads: each ad ends on a short segment, so dates and
+// numbers don't line up across them. nil when it had none
+@property(nonatomic, strong) NSDate *lastDate;
+@property(nonatomic, assign) NSInteger lastSequence;
 // The player's number minus the stream's live number, NSNotFound until a playlist had one
 @property(nonatomic, assign) NSInteger liveOffset;
 // Set while the last playlist served was an original: its path, and the player's number minus its own
@@ -295,6 +299,8 @@ NSString *const TWAdBlockBackupRequestKey = @"TWAdBlockBackupRequest";
       if (self.offsets.count > 1000) [self.offsets removeAllObjects];
       self.offsets[URL.path] = @(offset);
       [self remember:playlist servedAs:sequence in:reference];
+      // Remembered from live segments before the ads
+      if (playlist.adSegments) reference.liveOffset = NSNotFound;
       reference.originalPath = URL.path;
       reference.originalOffset = offset;
       serveOriginal(offset || hasMarkers ? TWAdBlockCleanPlaylist(text, sequence) : text);
@@ -505,10 +511,17 @@ NSString *const TWAdBlockBackupRequestKey = @"TWAdBlockBackupRequest";
   *shift = 0;
   if (!date || !reference.date || reference.sequence == NSNotFound) return NSNotFound;
   NSTimeInterval interval = [date timeIntervalSinceDate:reference.date];
+  NSInteger sequence = reference.sequence;
+  // From the nearer end: another quality of the same playlist starts at the first segment, a backup
+  // that takes over after the ads near the last
+  if (reference.lastDate && fabs([date timeIntervalSinceDate:reference.lastDate]) < fabs(interval)) {
+    interval = [date timeIntervalSinceDate:reference.lastDate];
+    sequence = reference.lastSequence;
+  }
   // 0.1 s of slack: ad segments are 2.002 s, and jitter shouldn't cost a 2 s replay
   NSInteger segments = (NSInteger)ceil(interval / 2.0 - 0.05);
   *shift = interval - segments * 2.0;
-  return reference.sequence + segments;
+  return sequence + segments;
 }
 
 // The player's number for a playlist's first segment: by the stream's live number when it and
@@ -561,11 +574,10 @@ NSString *const TWAdBlockBackupRequestKey = @"TWAdBlockBackupRequest";
   reference.date = playlist.firstSegmentDate;
   reference.sequence = sequence;
   reference.originalPath = nil;
-  // Each ad ends on a short segment, so dates and numbers don't line up across ads: go by the last
-  // segment instead, which may be live again
+  reference.lastDate = nil;
   if (playlist.adSegments && sequence != NSNotFound) {
-    reference.date = playlist.lastSegmentDate;
-    reference.sequence = sequence + playlist.adSegments + playlist.liveSegments - 1;
+    reference.lastDate = playlist.lastSegmentDate;
+    reference.lastSequence = sequence + playlist.adSegments + playlist.liveSegments - 1;
   }
   // A playlist without one keeps the last offset: the player's numbering didn't change
   if (playlist.liveSequence != NSNotFound && sequence != NSNotFound)

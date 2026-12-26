@@ -413,13 +413,27 @@ static void testFinishedAdNumbering(void) {
 
   // Four ad segments in 5 s (each ad ends on a short one), so by date from the first the live
   // segment after them would be 113
-  printf("preroll passed through, then a backup\n");
+  printf("preroll passed through, then another quality, then a backup\n");
   backups = launch();
   openMaster(backups, @"channel", @"original");
   NSString *preroll = media(110, NSNotFound, 20, join(@[ stitchedAd(20), twoAds, twoAds, dateLine(25), live() ]));
   poll(backups, @"original", preroll);
+  openMaster(backups, @"channel", @"720p");
+  check(@"the same playlist in another quality keeps its numbers", poll(backups, @"720p", preroll),
+        media(110, NSNotFound, 20, join(@[ twoAds, twoAds, dateLine(25), live() ])));
   backupText = media(7, NSNotFound, 25, threeLive());
   check(@"continues from the live segment played", poll(backups, @"original", preroll), media(114, NSNotFound, 25, threeLive()));
+}
+
+// The live number before the ads doesn't count them, so by it the backup would get 112
+static void testBackupAfterPassedAds(void) {
+  printf("midroll passed through from before its first ad, then a backup\n");
+  TWAdBlockBackups *backups = launch();
+  openMaster(backups, @"channel", @"original");
+  NSString *midrollAds = media(110, 100, 20, join(@[ stitchedAd(22), live(), ad(), ad(), ad(), dateLine(26), live() ]));
+  poll(backups, @"original", midrollAds);
+  backupText = media(200, 102, 26, threeLive());
+  check(@"continues from the live segment played", poll(backups, @"original", midrollAds), media(114, 102, 26, threeLive()));
 }
 
 static void testSignedOutRefusal(void) {
@@ -450,6 +464,7 @@ int main(void) {
     testFinishedAds();
     testNumbering();
     testFinishedAdNumbering();
+    testBackupAfterPassedAds();
     testSignedOutRefusal();
     printf("%d failed\n", failures);
     return failures != 0;
