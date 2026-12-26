@@ -40,6 +40,7 @@ static NSString *platformForPlayerType(NSString *playerType) {
 }
 
 static const NSInteger kMaxTypesPerPoll = 3;
+// No request starts after this; one already under way may still finish
 static const NSTimeInterval kPollBudget = 3.0;
 static const NSTimeInterval kBackupLifetime = 5 * 60;
 // How long a backup session with ads is kept to be re-read: its own ad (~15-30 s) plus the ~30 s
@@ -109,6 +110,8 @@ static NSString *queryEncode(NSString *value) {
 @end
 
 @interface TWAdBlockBackupMaster : NSObject
+// With the token in it. Only set while variants is nil: the poll ran out of time before asking for it
+@property(nonatomic, strong) NSURL *URL;
 @property(nonatomic, copy) NSArray<TWAdBlockVariant *> *variants;
 @property(nonatomic, strong) NSDate *date;
 @property(nonatomic, assign) BOOL signedOut;
@@ -343,7 +346,18 @@ NSString *const TWAdBlockBackupRequestKey = @"TWAdBlockBackupRequest";
   [self backupVariantForChannel:info.channel
                      playerType:type
                         variant:info.variant
+                       deadline:deadline
                      completion:^(TWAdBlockVariant *variant) {
+                       if (deadline.timeIntervalSinceNow <= 0) {
+                         // Not a failure: what this type has so far is kept, and the next poll goes
+                         // on from there
+                         if (self.backupMasters[[self keyForChannel:info.channel type:type]]) {
+                           TWAdBlockLog(@"BACKUP %@ %@: out of time, continuing next poll", info.channel,
+                                        type);
+                           self.nextTypeIndex[info.channel] = @(position);
+                         }
+                         return next();
+                       }
                        if (!variant) return next();
                        [self fetch:[NSURLRequest requestWithURL:variant.URL]
                            completion:^(NSData *data, NSInteger status) {
@@ -483,17 +497,29 @@ NSString *const TWAdBlockBackupRequestKey = @"TWAdBlockBackupRequest";
   return [NSString stringWithFormat:@"%@|%@", channel, type];
 }
 
-// Runs on self.queue; calls back on self.queue
+// Runs on self.queue; calls back on self.queue. Past the deadline no new request starts: it calls
+// back with nil and keeps the token for the next call
 - (void)backupVariantForChannel:(NSString *)channel
                      playerType:(NSString *)type
                         variant:(TWAdBlockVariant *)variant
+                       deadline:(NSDate *)deadline
                      completion:(void (^)(TWAdBlockVariant *variant))completion {
   NSString *key = [self keyForChannel:channel type:type];
   BOOL signedOut = [tweakDefaults boolForKey:@"TWAdBlockSignedOutBackups"];
   TWAdBlockBackupMaster *cached = self.backupMasters[key];
   // A session opened before the setting changed isn't reused
-  if (cached && cached.signedOut == signedOut && -cached.date.timeIntervalSinceNow < kBackupLifetime)
-    return completion([variant closestIn:cached.variants]);
+  if (cached && cached.signedOut == signedOut && -cached.date.timeIntervalSinceNow < kBackupLifetime) {
+    if (cached.variants) return completion([variant closestIn:cached.variants]);
+    // A kept token is used once: if its master fails, the next try gets a new one
+    [self.backupMasters removeObjectForKey:key];
+    return [self fetchMaster:cached.URL
+                  forChannel:channel
+                  playerType:type
+                     variant:variant
+                   signedOut:signedOut
+                  completion:completion];
+  }
+  [self.backupMasters removeObjectForKey:key];
   NSURL *masterURL = self.masterURLs[channel];
   NSDictionary *headers = self.tokenHeaders;
   if (!masterURL || !headers) {
@@ -550,23 +576,47 @@ NSString *const TWAdBlockBackupRequestKey = @"TWAdBlockBackupRequest";
           [items addObject:[NSString stringWithFormat:@"%@=%@", name, queryEncode(value)]];
         }];
         components.percentEncodedQuery = [items componentsJoinedByString:@"&"];
-        [self fetch:[NSURLRequest requestWithURL:components.URL]
-            completion:^(NSData *masterData, NSInteger masterStatus) {
-              NSString *text = masterData ? [[NSString alloc] initWithData:masterData
-                                                                  encoding:NSUTF8StringEncoding]
-                                          : nil;
-              NSArray<TWAdBlockVariant *> *variants = text ? [TWAdBlockVariant variantsInMaster:text] : nil;
-              if (!variants.count) {
-                TWAdBlockLog(@"BACKUP %@ %@: master failed (%ld)", channel, type, (long)masterStatus);
-                return completion(nil);
-              }
-              TWAdBlockBackupMaster *master = [[TWAdBlockBackupMaster alloc] init];
-              master.variants = variants;
-              master.date = [NSDate date];
-              master.signedOut = signedOut;
-              self.backupMasters[key] = master;
-              completion([variant closestIn:variants]);
-            }];
+        if (deadline.timeIntervalSinceNow <= 0) {
+          // Another playlist's poll may have opened this backup in the meantime
+          if (!self.backupMasters[key]) {
+            TWAdBlockBackupMaster *master = [[TWAdBlockBackupMaster alloc] init];
+            master.URL = components.URL;
+            master.date = [NSDate date];
+            master.signedOut = signedOut;
+            self.backupMasters[key] = master;
+          }
+          return completion(nil);
+        }
+        [self fetchMaster:components.URL
+               forChannel:channel
+               playerType:type
+                  variant:variant
+                signedOut:signedOut
+               completion:completion];
+      }];
+}
+
+// Runs on self.queue; calls back on self.queue
+- (void)fetchMaster:(NSURL *)URL
+         forChannel:(NSString *)channel
+         playerType:(NSString *)type
+            variant:(TWAdBlockVariant *)variant
+          signedOut:(BOOL)signedOut
+         completion:(void (^)(TWAdBlockVariant *variant))completion {
+  [self fetch:[NSURLRequest requestWithURL:URL]
+      completion:^(NSData *data, NSInteger status) {
+        NSString *text = data ? [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding] : nil;
+        NSArray<TWAdBlockVariant *> *variants = text ? [TWAdBlockVariant variantsInMaster:text] : nil;
+        if (!variants.count) {
+          TWAdBlockLog(@"BACKUP %@ %@: master failed (%ld)", channel, type, (long)status);
+          return completion(nil);
+        }
+        TWAdBlockBackupMaster *master = [[TWAdBlockBackupMaster alloc] init];
+        master.variants = variants;
+        master.date = [NSDate date];
+        master.signedOut = signedOut;
+        self.backupMasters[[self keyForChannel:channel type:type]] = master;
+        completion([variant closestIn:variants]);
       }];
 }
 
