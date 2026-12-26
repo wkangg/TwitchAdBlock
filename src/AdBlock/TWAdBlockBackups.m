@@ -342,6 +342,12 @@ NSString *const TWAdBlockBackupRequestKey = @"TWAdBlockBackupRequest";
   }
 }
 
+// So polls don't try this type first any more. Runs on self.queue
+- (void)forgetCleanType:(NSString *)type forChannel:(NSString *)channel {
+  if ([self.lastCleanType[channel] isEqualToString:type])
+    [self.lastCleanType removeObjectForKey:channel];
+}
+
 // Runs on self.queue. No type starts after deadline
 - (void)tryTypes:(NSArray<NSString *> *)types
            index:(NSUInteger)index
@@ -414,8 +420,7 @@ NSString *const TWAdBlockBackupRequestKey = @"TWAdBlockBackupRequest";
                                if (!backup.adSegments || !opened ||
                                    -opened.timeIntervalSinceNow > kKeepWithAdsLifetime)
                                  [self.backupMasters removeObjectForKey:key];
-                               if ([self.lastCleanType[info.channel] isEqualToString:type])
-                                 [self.lastCleanType removeObjectForKey:info.channel];
+                               [self forgetCleanType:type forChannel:info.channel];
                                return next();
                              }
                              // ryanbr vaft 68.5.127: a clean backup a minute behind the stream
@@ -434,8 +439,7 @@ NSString *const TWAdBlockBackupRequestKey = @"TWAdBlockBackupRequest";
                                // A new session next time, not the same lagging one for 5 minutes
                                [self.backupMasters
                                    removeObjectForKey:[self keyForChannel:info.channel type:type]];
-                               if ([self.lastCleanType[info.channel] isEqualToString:type])
-                                 [self.lastCleanType removeObjectForKey:info.channel];
+                               [self forgetCleanType:type forChannel:info.channel];
                                return next();
                              }
                              TWAdBlockSequenceReference *reference =

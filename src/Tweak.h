@@ -2,6 +2,7 @@
 #import <objc/runtime.h>
 #import <rootless.h>
 
+#import "TWAdBlockDefaults.h"
 #import "AdBlock/NSData+TwitchAdBlock.h"
 #import "Log/TWAdBlockLog.h"
 #import "AdBlock/TWAdBlockPlaylistProtocol.h"

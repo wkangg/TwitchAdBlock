@@ -1,13 +1,12 @@
 #import "TWAdBlockSettingsViewController.h"
+#import "TWAdBlockDefaults.h"
 #import "TWAdBlockLogViewController.h"
 #import "Log/TWAdBlockLog.h"
 
 extern NSBundle *tweakBundle;
-extern NSUserDefaults *tweakDefaults;
 
 #define LOC(x, d) [tweakBundle localizedStringForKey:x value:d table:nil]
 
-static NSString *const kEnabledKey = @"TWAdBlockEnabled";
 static NSString *const kHidePromotionsKey = @"TWAdBlockHidePromotions";
 static NSString *const kDebugLogKey = @"TWAdBlockDebugLog";
 static NSString *const kSignedOutBackupsKey = @"TWAdBlockSignedOutBackups";
@@ -42,7 +41,7 @@ static NSString *const kSignedOutBackupsKey = @"TWAdBlockSignedOutBackups";
   if (indexPath.section == 0 && indexPath.row == 1)
     return [self switchCellWithTitle:@"Signed-Out Backup Streams" key:kSignedOutBackupsKey];
   if (indexPath.section == 0)
-    return [self switchCellWithTitle:LOC(@"settings.adblock.title", @"Ad Block") key:kEnabledKey];
+    return [self switchCellWithTitle:LOC(@"settings.adblock.title", @"Ad Block") key:TWAdBlockEnabledKey];
   if (indexPath.section == 1)
     return [self switchCellWithTitle:LOC(@"settings.hidepromotions.title", @"Hide Promotions")
                                  key:kHidePromotionsKey];
@@ -73,7 +72,6 @@ static NSString *const kSignedOutBackupsKey = @"TWAdBlockSignedOutBackups";
 }
 - (void)switchToggled:(UISwitch *)sender {
   [tweakDefaults setBool:sender.isOn forKey:sender.accessibilityIdentifier];
-  [tweakDefaults synchronize];
   // So a log shows which mode the backups after it ran in
   TWAdBlockLog(@"SETTING %@ %@", sender.accessibilityIdentifier, sender.isOn ? @"on" : @"off");
 }
