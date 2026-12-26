@@ -6,7 +6,8 @@ runs:
   steps:
     - name: Theos cache key
       shell: bash
-      run: echo "theos_heads=$(git ls-remote https://github.com/theos/theos HEAD | cut -f 1)-$(git ls-remote https://github.com/theos/sdks HEAD | cut -f 1)" >> $GITHUB_ENV
+      # ImageOS (e.g. ubuntu24) because the cache holds programs from the runner
+      run: echo "theos_heads=$ImageOS-$(git ls-remote https://github.com/theos/theos HEAD | cut -f 1)-$(git ls-remote https://github.com/theos/sdks HEAD | cut -f 1)" >> $GITHUB_ENV
 
     # This file is part of the key, so changing what gets removed below makes a new cache
     - name: Cache theos
@@ -16,7 +17,10 @@ runs:
         path: ${{ github.workspace }}/theos
         key: ${{ runner.os }}-${{ env.theos_heads }}-${{ hashFiles('.github/actions/setup-theos/action.yml') }}
 
+    # Besides downloading Theos, this spends 5 to 30 seconds in apt. The runner already has all it installs except
+    # plistutil, so that's cached with Theos.
     - name: Setup theos
+      if: ${{ steps.cache.outputs.cache-hit != 'true' }}
       uses: Randomblock1/theos-action@184d67154adbc25eb9b11694b9a51fdb55dee51d # v1.6
 
     # Theos is 4.5 GB and a build opens under 1 GB of it, so most of a job went to restoring the rest. The cache is saved
@@ -37,3 +41,24 @@ runs:
         find host/bin -mindepth 1 -maxdepth 1 ! -name 'clang' ! -name 'clang++' ! -name 'clang-[0-9]*' ! -name 'swift' \
           ! -name 'swiftc' ! -name 'swift-frontend' ! -name 'swift-driver' -exec rm -rf {} +
         du -sh "$THEOS"
+
+    # plistutil gets its own folder that isn't on PATH, because Theos converts plists whenever it finds it there and the
+    # IPA build doesn't want that
+    - name: Keep the tools the runner doesn't have
+      if: ${{ steps.cache.outputs.cache-hit != 'true' }}
+      shell: bash
+      run: |
+        sudo apt-get install -y xmlstarlet
+        mkdir -p "$THEOS/host-tools/bin" "$THEOS/host-tools/plistutil/lib"
+        cp "$(command -v xmlstarlet)" "$THEOS/host-tools/bin/"
+        cd "$THEOS/host-tools/plistutil"
+        cp "$(command -v plistutil)" lib/
+        cp -L "$(ldd lib/plistutil | awk '/libplist/ { print $3 }')" lib/
+        printf '%s\n' '#!/bin/sh' 'lib=$(dirname "$0")/lib' 'LD_LIBRARY_PATH=$lib exec "$lib/plistutil" "$@"' > plistutil
+        chmod +x plistutil
+
+    - name: Use theos
+      shell: bash
+      run: |
+        echo "THEOS=$GITHUB_WORKSPACE/theos" >> $GITHUB_ENV
+        echo "$GITHUB_WORKSPACE/theos/host-tools/bin" >> $GITHUB_PATH
