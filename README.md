@@ -91,6 +91,8 @@ gh workflow run build.yml -R wkangg/TwitchAdBlock --ref master -f ipa_url=<url>
 
 Optional inputs: `bundle_freemote` (also inject [Freemote](https://github.com/wkangg/Freemote) for BTTV, 7TV and FFZ emotes), `freemote_ref` (the Freemote branch to use, `master` by default) and `create_release` (save the IPA to a draft release).
 
+The run fails without an IPA if [`tools/check.py`](tools/README.md) finds something in that Twitch version the tweak no longer matches.
+
 ## Project layout
 
 | File | Purpose |
@@ -107,7 +109,7 @@ Optional inputs: `bundle_freemote` (also inject [Freemote](https://github.com/wk
 | `tools/` | Scripts that check a new Twitch release against the tweak, see [tools/README.md](tools/README.md) |
 | `vendor/fishhook/` | [fishhook](https://github.com/facebook/fishhook), vendored unmodified |
 | `layout/` | Localized strings bundle installed with the tweak |
-| `tests/` | Tests for ad detection and segment numbering. CI runs them on every push; on a Mac, run `sh tests/run.sh` |
+| `tests/` | Tests for ad detection and segment numbering. CI runs them on every push and on pull requests from forks; on a Mac, run `sh tests/run.sh` |
 
 ## License
 
