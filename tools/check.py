@@ -55,7 +55,8 @@ READ_ANY = {'theaterAdController': OBJECT, 'customImageView': OBJECT, 'useDefaul
 # Swift runtime functions the tweak rebinds with fishhook: must still be imported by the main binary
 IMPORTS = ['_swift_unknownObjectWeakAssign', '_swift_unknownObjectWeakLoadStrong']
 STRINGS = {
-    'Twitch': [b'query PrefetchPlaybackAccessToken', b'on FeedAd {', b'feedItems('],  # the feed query's typename, field
+    'Twitch': [b'query PrefetchPlaybackAccessToken', b'on FeedAd {', b'feedItems(',  # the feed query's typename, field
+               b'App Update Available'],  # the update alert's title (Tweak.x)
     'Frameworks/TwitchGraphQLAPI.framework/TwitchGraphQLAPI': [b'query ChannelSkin(', b'channelSkin'],
     'main.jsbundle': [b'StreamAccessTokenQuery', b'VodAccessTokenQuery', b'ChannelSkins', b'TurboUpsellButton',
                       b'channelSkin'],
