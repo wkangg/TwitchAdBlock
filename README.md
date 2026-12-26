@@ -8,11 +8,11 @@ This is a fork of [level3tjg/TwitchAdBlock](https://github.com/level3tjg/TwitchA
 
 Twitch inserts ads into the stream itself (server-side ad insertion, or SSAI). The app's player gets HLS playlists where ad segments take the place of live ones. So the tweak works on the playlists:
 
-1. **Playlist interception.** A `NSURLProtocol` (`TWAdBlockPlaylistProtocol`) is installed on the Amazon IVS player's URL session only. It sees every usher master playlist and every `.m3u8` media playlist from `*.ttvnw.net` / `*.live-video.net`.
+1. **Playlist interception.** A `NSURLProtocol` (`TWAdBlockPlaylistProtocol`) is installed on the Amazon IVS player's URL session only. It sees every usher master playlist and every `.m3u8` media playlist from `*.ttvnw.net` / `*.live-video.net`. Master playlists are only read. Media playlists are what the tweak changes, and only while Ad Block is on.
 2. **Ad detection.** `TWAdBlockPlaylist` parses each media playlist and spots ad breaks by their `twitch-stitched-ad` DATERANGEs, `EXT-X-CUE-OUT`, and ad segment titles and URLs (`Amazon|…`, `DCM`, `/adsquared/`, …).
-3. **Backup streams.** When a break is announced, `TWAdBlockBackups` asks for a new playback token with a different player type (`mobile_feed` first, then `embed`, `popout`, `site`, `mobile_web`, …), using the app's own request headers. It builds a new usher URL, picks the variant closest to what the player is watching, and serves the first playlist without ads in place of the original.
-4. **Seamless numbering.** The backup and the original count segments differently, and every SSAI break shifts the original's numbers and timestamps. To keep the player from replaying or skipping video, every playlist for a channel is renumbered onto one timeline, lined up by `#EXT-X-TWITCH-LIVE-SEQUENCE` (Twitch's own number for the live segment), or by `PROGRAM-DATE-TIME` when there isn't one.
-5. **Cleanup.** Ad DATERANGEs (which drive the yellow "Ad 00:00" bar) are removed from every playlist the player gets. Prefetch and preload hints are removed only from playlists that signal an ad break, so low latency keeps working on the rest.
+3. **Backup streams.** When a break is announced, `TWAdBlockBackups` asks for a new playback token with a different player type (the last one that worked for the channel, then `mobile_feed`, `embed`, `popout`, `site`, `channel_home_live`, `dashboard`, `mobile_web`, …), using the app's own request headers. It builds a new usher URL, picks the variant closest to what the player is watching, and serves the first playlist that has no ads and is no more than 20 seconds behind the stream, in place of the original. It tries up to three types each time the player refreshes the playlist, and carries on down the list next time.
+4. **Seamless numbering.** The backup and the original count segments differently, and every SSAI break shifts the original's numbers and timestamps. To keep the player from replaying or skipping video, every media playlist for a channel is renumbered onto one timeline, lined up by `#EXT-X-TWITCH-LIVE-SEQUENCE` (Twitch's own number for the live segment), or by `PROGRAM-DATE-TIME` when there isn't one. A playlist that can't be lined up either way keeps its own numbers.
+5. **Cleanup.** Ad DATERANGEs (which drive the yellow "Ad 00:00" bar) are removed from every media playlist the player gets. Prefetch and preload hints are removed only from playlists that signal an ad break, so low latency keeps working on the rest.
 
 The tweak also:
 
@@ -27,7 +27,7 @@ The backup strategy draws on [Purple Adblock](https://github.com/arthurbolsoni/P
 
 ### Limitations
 
-- If none of the backup player types has a clean playlist, the ads play (with their markers removed).
+- If no usable backup turns up, the last clean playlist is repeated for up to 10 seconds, then the ads play (with their markers removed).
 - A break can show a second or two of ad before the swap.
 - Twitch changes how it serves ads often, so expect things to break.
 
@@ -49,11 +49,11 @@ In Twitch, go to your account menu → **Settings**, then the **TwitchAdBlock** 
 | --- | --- | --- |
 | Ad Block | On | Turns ad blocking on or off |
 | Signed-Out Backup Streams | Off | Experimental: during an ad, requests the backup stream as a signed-out viewer, because on the web, ones requested with the account often carried the same ad |
-| Hide Promotions | On | Hides the sponsor banner under the player and the "Try Ad-Free" Turbo upsells (works with Ad Block off) |
+| Hide Promotions | On | Hides the sponsor banner under the player and the "Try Ad-Free" Turbo upsells (works with Ad Block off). If you update from a version without this setting, it starts out matching Ad Block |
 | Ad Detection Log | Off | Records the stream tokens, playlists and ad breaks the player sees |
 | View Log | | Shows the end of the log and lets you share the whole file |
 
-The log lives at `Library/Caches/TwitchAdBlock.log` in the app's container (capped at 5 MB). Each entry also goes to the device log as `[TwitchAdBlock] …`. To report a problem, turn the log on, watch until it happens, then share the log along with roughly when it happened.
+The log lives at `Library/Caches/TwitchAdBlock.log` in the app's container (once it passes 5 MB, the older half is dropped). Each entry also goes to the device log as `[TwitchAdBlock] …`. To report a problem, turn the log on, watch until it happens, then share the log along with roughly when it happened.
 
 To follow the device log live from a computer (along with Freemote's entries), use [pymobiledevice3](https://github.com/doronz88/pymobiledevice3):
 
@@ -89,7 +89,7 @@ You can also let GitHub Actions do it. Run the **CI** workflow by hand with a di
 gh workflow run build.yml -R wkangg/TwitchAdBlock --ref master -f ipa_url=<url>
 ```
 
-Optional inputs: `bundle_freemote` (also inject [Freemote](https://github.com/wkangg/Freemote) for BTTV, 7TV and FFZ emotes) and `create_release` (save the IPA to a draft release).
+Optional inputs: `bundle_freemote` (also inject [Freemote](https://github.com/wkangg/Freemote) for BTTV, 7TV and FFZ emotes), `freemote_ref` (the Freemote branch to use, `master` by default) and `create_release` (save the IPA to a draft release).
 
 ## Project layout
 
@@ -104,6 +104,7 @@ Optional inputs: `bundle_freemote` (also inject [Freemote](https://github.com/wk
 | `src/Log/TWAdBlockLog.m` | Debug log |
 | `src/Settings/` | Settings entry (`Settings.x`), settings screen and log viewer |
 | `include/` | Headers for the Twitch classes the settings entry uses |
+| `tools/` | Scripts that check a new Twitch release against the tweak, see [tools/README.md](tools/README.md) |
 | `vendor/fishhook/` | [fishhook](https://github.com/facebook/fishhook), vendored unmodified |
 | `layout/` | Localized strings bundle installed with the tweak |
 | `tests/` | Tests for ad detection and segment numbering. CI runs them on every push; on a Mac, run `sh tests/run.sh` |
