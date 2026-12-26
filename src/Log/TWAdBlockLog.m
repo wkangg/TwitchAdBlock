@@ -48,10 +48,16 @@ void TWAdBlockLog(NSString *format, ...) {
       [line writeToFile:path atomically:NO encoding:NSUTF8StringEncoding error:nil];
       return;
     }
-    unsigned long long size = [handle seekToEndOfFile];
-    [handle writeData:[line dataUsingEncoding:NSUTF8StringEncoding]];
-    [handle closeFile];
-    if (size < kMaxLogSize) return;
+    // Not writeData: and friends, which throw when a write fails, e.g. on a full disk
+    unsigned long long size = 0;
+    BOOL written = NO;
+    if ([handle seekToEndReturningOffset:&size error:nil]) {
+      written = [handle writeData:[line dataUsingEncoding:NSUTF8StringEncoding] error:nil];
+      // Part of the line may have been written, and half a character makes the whole log unreadable
+      if (!written) [handle truncateAtOffset:size error:nil];
+    }
+    [handle closeAndReturnError:nil];
+    if (!written || size < kMaxLogSize) return;
     // Keep the newer half
     NSData *data = [NSData dataWithContentsOfFile:path];
     NSData *tail = [data subdataWithRange:NSMakeRange(data.length / 2, data.length / 2)];
