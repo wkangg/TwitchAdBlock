@@ -2,12 +2,8 @@
 #import <objc/runtime.h>
 #import "TWAdBlockBackups.h"
 #import "Log/TWAdBlockLog.h"
+#import "TWAdBlockDefaults.h"
 #import "TWAdBlockPlaylist.h"
-
-
-extern NSUserDefaults *tweakDefaults;
-
-static NSString *const kHandledKey = @"TWAdBlockPlaylistHandled";
 
 static BOOL isUsherMaster(NSURL *URL) {
   return [URL.host isEqualToString:@"usher.ttvnw.net"] &&
@@ -97,6 +93,7 @@ static void logMedia(NSURL *URL, NSString *text) {
   return copy;
 }
 
+// Doesn't have this protocol (only the player's session gets it), so its requests don't come back here
 + (NSURLSession *)innerSession {
   static NSURLSession *session;
   static dispatch_once_t once;
@@ -110,8 +107,7 @@ static void logMedia(NSURL *URL, NSString *text) {
 }
 
 + (BOOL)canInitWithRequest:(NSURLRequest *)request {
-  if (![tweakDefaults boolForKey:@"TWAdBlockEnabled"] && !TWAdBlockLogEnabled()) return NO;
-  if ([self propertyForKey:kHandledKey inRequest:request]) return NO;
+  if (![tweakDefaults boolForKey:TWAdBlockEnabledKey] && !TWAdBlockLogEnabled()) return NO;
   return isUsherMaster(request.URL) || isMediaPlaylist(request.URL);
 }
 
@@ -125,8 +121,7 @@ static void logMedia(NSURL *URL, NSString *text) {
   self.modes = mode && ![mode isEqualToString:NSDefaultRunLoopMode]
                    ? @[ mode, NSDefaultRunLoopMode ]
                    : @[ NSDefaultRunLoopMode ];
-  NSMutableURLRequest *request = self.request.mutableCopy;
-  [NSURLProtocol setProperty:@YES forKey:kHandledKey inRequest:request];
+  NSURLRequest *request = self.request;
   NSURL *URL = request.URL;
   __weak typeof(self) weakSelf = self;
   self.task = [[self.class innerSession]
@@ -150,7 +145,7 @@ static void logMedia(NSURL *URL, NSString *text) {
           } @catch (NSException *exception) {
             TWAdBlockLog(@"analysis failed: %@", exception);
           }
-          if (isUsherMaster(URL) || ![tweakDefaults boolForKey:@"TWAdBlockEnabled"])
+          if (isUsherMaster(URL) || ![tweakDefaults boolForKey:TWAdBlockEnabledKey])
             return [weakSelf finishWithData:data response:response error:nil];
           [TWAdBlockBackups.shared
               playlistForMedia:text

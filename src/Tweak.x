@@ -3,6 +3,7 @@
 
 NSBundle *tweakBundle;
 NSUserDefaults *tweakDefaults;
+NSString *const TWAdBlockEnabledKey = @"TWAdBlockEnabled";
 
 // Server-side video ad blocking
 
@@ -17,17 +18,17 @@ NSUserDefaults *tweakDefaults;
                queue);
 }
 - (NSURLSessionDataTask *)dataTaskWithRequest:(NSURLRequest *)request {
-  if ([tweakDefaults boolForKey:@"TWAdBlockEnabled"]) [request.HTTPBody twab_recordGQLRequest:request];
+  if ([tweakDefaults boolForKey:TWAdBlockEnabledKey]) [request.HTTPBody twab_recordGQLRequest:request];
   return %orig;
 }
 - (NSURLSessionDataTask *)dataTaskWithRequest:(NSURLRequest *)request
                             completionHandler:(void (^)(NSData *, NSURLResponse *, NSError *))completionHandler {
-  if ([tweakDefaults boolForKey:@"TWAdBlockEnabled"]) [request.HTTPBody twab_recordGQLRequest:request];
+  if ([tweakDefaults boolForKey:TWAdBlockEnabledKey]) [request.HTTPBody twab_recordGQLRequest:request];
   return %orig;
 }
 - (NSURLSessionUploadTask *)uploadTaskWithRequest:(NSURLRequest *)request
                                          fromData:(NSData *)bodyData {
-  if ([tweakDefaults boolForKey:@"TWAdBlockEnabled"]) [bodyData twab_recordGQLRequest:request];
+  if ([tweakDefaults boolForKey:TWAdBlockEnabledKey]) [bodyData twab_recordGQLRequest:request];
   return %orig;
 }
 %end
@@ -60,7 +61,7 @@ static void removeAdControllers(void *ptr) {
     return;
   }
   // Only read here because it costs several times more than the lookup
-  if (![tweakDefaults boolForKey:@"TWAdBlockEnabled"]) return;
+  if (![tweakDefaults boolForKey:TWAdBlockEnabledKey]) return;
   id theaterAdController = object_getIvar(obj, theaterAdControllerIvar);
   // Keep in sync with MEMBERS and OPTIONAL in tools/check.py
   const char *ivars[] = {"streamDisplayAdStateManager", "streamDisplayAdPodStateManager",
@@ -100,11 +101,6 @@ static void *hook_swift_unknownObjectWeakLoadStrong(void *ref) {
 static const void *kGQLBufferKey = &kGQLBufferKey;
 static const void *kGQLPassthroughKey = &kGQLPassthroughKey;
 
-static BOOL isGQLTask(NSURLSessionTask *task) {
-  NSURL *url = task.currentRequest.URL;
-  return [url.host isEqualToString:@"gql.twitch.tv"] && [url.path isEqualToString:@"/gql"];
-}
-
 // Whether the request's body has any of these strings. Decided once, on a GQL task's first chunk
 static BOOL shouldHoldResponse(NSURLSessionTask *task, NSArray<NSString *> *strings) {
   if (!strings.count) return NO;
@@ -123,7 +119,7 @@ static BOOL shouldHoldResponse(NSURLSessionTask *task, NSArray<NSString *> *stri
 // YES if the chunk was held. NO for other requests (images, other APIs), a response that isn't held,
 // our own flush, or another tweak re-sending it after we've flushed
 static BOOL holdChunk(NSURLSessionDataTask *task, NSData *data, NSArray<NSString *> *strings) {
-  if (!isGQLTask(task) || objc_getAssociatedObject(task, kGQLPassthroughKey)) return NO;
+  if (!TWAdBlockIsGQLRequest(task.currentRequest) || objc_getAssociatedObject(task, kGQLPassthroughKey)) return NO;
   NSMutableData *buffer = objc_getAssociatedObject(task, kGQLBufferKey);
   if (!buffer) {
     if (!shouldHoldResponse(task, strings)) {
@@ -156,7 +152,7 @@ static NSData *takeHeldResponse(NSURLSessionTask *task) {
     didReceiveData:(NSData *)data {
   NSMutableArray *strings = [NSMutableArray array];
   // The operation's name, or the field in its text; ActivityFeedItems is another query
-  if ([tweakDefaults boolForKey:@"TWAdBlockEnabled"])
+  if ([tweakDefaults boolForKey:TWAdBlockEnabledKey])
     [strings addObjectsFromArray:@[ @"\"FeedItems\"", @"feedItems(" ]];
   if ([tweakDefaults boolForKey:@"TWAdBlockHidePromotions"])
     [strings addObjectsFromArray:@[ @"ChannelSkin", @"TurboUpsellButton" ]];
@@ -208,7 +204,7 @@ static NSData *takeHeldResponse(NSURLSessionTask *task) {
 
 // Both are Optional<class> in 31.7+, so nil is a valid value
 static void removeHeadliners(id followingViewController) {
-  if (![tweakDefaults boolForKey:@"TWAdBlockEnabled"]) return;
+  if (![tweakDefaults boolForKey:TWAdBlockEnabledKey]) return;
   // Keep in sync with MEMBERS and OPTIONAL in tools/check.py
   for (NSString *name in @[ @"headlinerManager", @"headlinerAdRenderer" ]) {
     Ivar ivar = class_getInstanceVariable(object_getClass(followingViewController), name.UTF8String);
@@ -281,12 +277,12 @@ static BOOL viewContainsLabelWithText(UIView *view, NSString *text) {
   tweakDefaults = [[NSUserDefaults alloc] initWithSuiteName:@"com.level3tjg.twitchadblock"];
   // Before Hide Promotions existed, Ad Block also hid the sponsor banner: carry that over
   if (![tweakDefaults objectForKey:@"TWAdBlockHidePromotions"])
-    [tweakDefaults setBool:[tweakDefaults objectForKey:@"TWAdBlockEnabled"]
-                               ? [tweakDefaults boolForKey:@"TWAdBlockEnabled"]
+    [tweakDefaults setBool:[tweakDefaults objectForKey:TWAdBlockEnabledKey]
+                               ? [tweakDefaults boolForKey:TWAdBlockEnabledKey]
                                : YES
                     forKey:@"TWAdBlockHidePromotions"];
-  if (![tweakDefaults objectForKey:@"TWAdBlockEnabled"])
-    [tweakDefaults setBool:YES forKey:@"TWAdBlockEnabled"];
+  if (![tweakDefaults objectForKey:TWAdBlockEnabledKey])
+    [tweakDefaults setBool:YES forKey:TWAdBlockEnabledKey];
   TWAdBlockLog(@"--- launch: Twitch %@, TwitchAdBlock %@ (%@), %@, signed-out backups %@",
                [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"],
                PACKAGE_VERSION, GIT_COMMIT, NSProcessInfo.processInfo.operatingSystemVersionString,

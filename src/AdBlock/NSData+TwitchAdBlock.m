@@ -1,8 +1,12 @@
 #import "NSData+TwitchAdBlock.h"
 #import "TWAdBlockBackups.h"
 #import "Log/TWAdBlockLog.h"
+#import "TWAdBlockDefaults.h"
 
-extern NSUserDefaults *tweakDefaults;
+BOOL TWAdBlockIsGQLRequest(NSURLRequest *request) {
+  return [request.URL.host isEqualToString:@"gql.twitch.tv"] &&
+         [request.URL.path isEqualToString:@"/gql"];
+}
 
 // object[key] if it's a mutable dictionary, else nil (GQL fields can be null)
 static NSMutableDictionary *twab_dictionary(id object, NSString *key) {
@@ -13,8 +17,7 @@ static NSMutableDictionary *twab_dictionary(id object, NSString *key) {
 
 @implementation NSData (TwitchAdBlock)
 - (void)twab_recordGQLRequest:(NSURLRequest *)request {
-  if (![request.URL.host isEqualToString:@"gql.twitch.tv"] ||
-      ![request.URL.path isEqualToString:@"/gql"] ||
+  if (!TWAdBlockIsGQLRequest(request) ||
       [NSURLProtocol propertyForKey:TWAdBlockBackupRequestKey inRequest:request])
     return;
   id json = [NSJSONSerialization JSONObjectWithData:self options:0 error:nil];
@@ -57,8 +60,7 @@ static NSMutableDictionary *twab_dictionary(id object, NSString *key) {
 - (NSData *)twab_responseDataForRequest:(NSURLRequest *)request {
   if (!request) return self;
   NSData *modifiedData;
-  if ([request.URL.host isEqualToString:@"gql.twitch.tv"] &&
-      [request.URL.path isEqualToString:@"/gql"]) {
+  if (TWAdBlockIsGQLRequest(request)) {
     // Most GQL responses have neither; skip parsing them (and partial chunks of them)
     static NSData *feedItemsKey, *channelSkinKey, *turboUpsellQuery;
     static dispatch_once_t once;
@@ -68,7 +70,7 @@ static NSMutableDictionary *twab_dictionary(id object, NSString *key) {
       turboUpsellQuery = [@"TurboUpsellButton" dataUsingEncoding:NSUTF8StringEncoding];
     });
     // Feed ads go with Ad Block; the sponsor banner and the Turbo button with Hide Promotions
-    BOOL blockAds = [tweakDefaults boolForKey:@"TWAdBlockEnabled"];
+    BOOL blockAds = [tweakDefaults boolForKey:TWAdBlockEnabledKey];
     BOOL hidePromotions = [tweakDefaults boolForKey:@"TWAdBlockHidePromotions"];
     // The "Try Ad-Free" (Turbo upsell) query's positions in the request. Matched by the request,
     // since the Turbo tray fetches the same subscriptionProduct and must keep its offers, and by
