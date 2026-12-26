@@ -28,6 +28,7 @@ NSTimeInterval TWAdBlockSecondsSinceAdPlaylist(void) {
 }
 
 static void logMaster(NSURL *URL, NSString *text) {
+  if (!TWAdBlockLogEnabled()) return;
   NSURLComponents *components = [NSURLComponents componentsWithURL:URL resolvingAgainstBaseURL:NO];
   NSMutableArray *keys = [NSMutableArray array];
   NSString *tokenInfo = @"";
@@ -56,6 +57,7 @@ static void logMaster(NSURL *URL, NSString *text) {
 }
 
 static void logMedia(NSURL *URL, NSString *text) {
+  if (!TWAdBlockLogEnabled()) return;
   TWAdBlockMediaPlaylist *playlist = [TWAdBlockMediaPlaylist playlistWithText:text];
   if (playlist.adSegments || playlist.adRanges) lastAdPlaylistTime = CFAbsoluteTimeGetCurrent();
   NSString *state = playlist.stateDescription;
