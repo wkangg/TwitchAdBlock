@@ -40,7 +40,8 @@ static NSString *platformForPlayerType(NSString *playerType) {
 }
 
 static const NSInteger kMaxTypesPerPoll = 3;
-// No request starts after this; one already under way may still finish
+// No new type starts after this. While a clean playlist can be served again, no request does either;
+// one already under way may still finish
 static const NSTimeInterval kPollBudget = 3.0;
 static const NSTimeInterval kBackupLifetime = 5 * 60;
 // How long a backup session with ads is kept to be re-read: its own ad (~15-30 s) plus the ~30 s
@@ -49,8 +50,8 @@ static const NSTimeInterval kKeepWithAdsLifetime = 90;
 // Under the poll budget, so a stalled request leaves time to try the next type. At 4 s a stalled
 // mobile_feed playlist used up the whole 3 s budget and the poll passed a midroll through
 static const NSTimeInterval kRequestTimeout = 1.5;
-// How long a poll that finds no backup may serve the last clean one again instead of the ads
-static const NSTimeInterval kStaleBackupLifetime = 10;
+// How long a poll that finds no backup may serve the last clean playlist again instead of the ads
+static const NSTimeInterval kStalePlaylistLifetime = 10;
 // How far a backup's newest segment may be dated before the stream's (vaft's figure)
 static const NSTimeInterval kMaxBackupLag = 20;
 
@@ -115,16 +116,19 @@ static NSString *queryEncode(NSString *value) {
 @property(nonatomic, copy) NSArray<TWAdBlockVariant *> *variants;
 @property(nonatomic, strong) NSDate *date;
 @property(nonatomic, assign) BOOL signedOut;
+// A poll ran out of time before it got to the media playlist: the next one tries this type first
+@property(nonatomic, assign) BOOL unfinished;
 @end
 @implementation TWAdBlockBackupMaster
 @end
 
-// The last clean backup served for a playlist, already numbered for the player
-@interface TWAdBlockServedBackup : NSObject
+// The last clean playlist served for a playlist (the original or a backup), already numbered for the
+// player
+@interface TWAdBlockServedPlaylist : NSObject
 @property(nonatomic, copy) NSString *text;
 @property(nonatomic, strong) NSDate *date;
 @end
-@implementation TWAdBlockServedBackup
+@implementation TWAdBlockServedPlaylist
 @end
 
 NSString *const TWAdBlockBackupRequestKey = @"TWAdBlockBackupRequest";
@@ -146,7 +150,7 @@ NSString *const TWAdBlockBackupRequestKey = @"TWAdBlockBackupRequest";
 // Last logged offset of each original playlist
 @property(nonatomic, strong) NSMutableDictionary<NSString *, NSNumber *> *offsets;
 // By playlist path
-@property(nonatomic, strong) NSMutableDictionary<NSString *, TWAdBlockServedBackup *> *servedBackups;
+@property(nonatomic, strong) NSMutableDictionary<NSString *, TWAdBlockServedPlaylist *> *servedPlaylists;
 @end
 
 @implementation TWAdBlockBackups
@@ -175,7 +179,7 @@ NSString *const TWAdBlockBackupRequestKey = @"TWAdBlockBackupRequest";
     _requestedAds = [NSMutableSet set];
     _references = [NSMutableDictionary dictionary];
     _offsets = [NSMutableDictionary dictionary];
-    _servedBackups = [NSMutableDictionary dictionary];
+    _servedPlaylists = [NSMutableDictionary dictionary];
   }
   return self;
 }
@@ -239,14 +243,19 @@ NSString *const TWAdBlockBackupRequestKey = @"TWAdBlockBackupRequest";
     TWAdBlockSequenceReference *reference = [self referenceForPlaylist:playlist path:URL.path];
     // The original keeps the numbering the player saw: after a break its own numbers run ahead
     // of the backup's for the same moment, and the player replayed those seconds
+    void (^serveOriginal)(NSString *) = ^(NSString *served) {
+      // The start of a break can then serve it again while the search for a backup goes on
+      if (!ads) [self rememberServed:served path:URL.path];
+      completion(served);
+    };
     void (^passOriginal)(void) = ^{
-      if (!reference || playlist.sequence == NSNotFound) return completion(original);
+      if (!reference || playlist.sequence == NSNotFound) return serveOriginal(original);
       // Ads passing through use up more numbers than the live time they replace: go by date (the
       // stitched timeline the player now plays) until the next live playlist sets a new offset
       if (playlist.adSegments) reference.liveOffset = NSNotFound;
       NSString *how;
       NSInteger sequence = [self sequenceForPlaylist:playlist alignedTo:reference how:&how];
-      if (sequence == NSNotFound) return completion(original);
+      if (sequence == NSNotFound) return serveOriginal(original);
       NSInteger offset = sequence - playlist.sequence;
       if (offset != self.offsets[URL.path].integerValue)
         TWAdBlockLog(@"BACKUP original %@ seq %ld served as %ld (offset %+ld, %@)",
@@ -255,7 +264,7 @@ NSString *const TWAdBlockBackupRequestKey = @"TWAdBlockBackupRequest";
       if (self.offsets.count > 1000) [self.offsets removeAllObjects];
       self.offsets[URL.path] = @(offset);
       [self remember:playlist servedAs:sequence in:reference];
-      completion(offset || hasMarkers ? TWAdBlockCleanPlaylist(text, sequence) : text);
+      serveOriginal(offset || hasMarkers ? TWAdBlockCleanPlaylist(text, sequence) : text);
     };
     // Swap from the announcing poll on (an ad range before any ad segment), like vaft does:
     // midroll ads still played for a few seconds when the swap waited for ad-titled segments
@@ -270,6 +279,10 @@ NSString *const TWAdBlockBackupRequestKey = @"TWAdBlockBackupRequest";
     NSString *lastClean = self.lastCleanType[info.channel];
     if (lastClean) [types addObject:lastClean];
     NSArray<NSString *> *all = backupPlayerTypes();
+    for (NSString *type in all)
+      if (types.count < kMaxTypesPerPoll && ![types containsObject:type] &&
+          self.backupMasters[[self keyForChannel:info.channel type:type]].unfinished)
+        [types addObject:type];
     NSInteger start = self.nextTypeIndex[info.channel].integerValue;
     for (NSUInteger i = 0; i < all.count && types.count < kMaxTypesPerPoll; i++) {
       NSString *type = all[(start + i) % all.count];
@@ -283,26 +296,37 @@ NSString *const TWAdBlockBackupRequestKey = @"TWAdBlockBackupRequest";
             deadline:[NSDate dateWithTimeIntervalSinceNow:kPollBudget]
           completion:^(NSString *backup) {
             if (backup) {
-              TWAdBlockServedBackup *served = [[TWAdBlockServedBackup alloc] init];
-              served.text = backup;
-              served.date = [NSDate date];
-              if (self.servedBackups.count > 1000) [self.servedBackups removeAllObjects];
-              self.servedBackups[URL.path] = served;
+              [self rememberServed:backup path:URL.path];
               return completion(backup);
             }
             // The same playlist again only makes the player poll again (a short stall at worst);
             // the original would have it play the ad
-            TWAdBlockServedBackup *last = self.servedBackups[URL.path];
-            NSTimeInterval age = last ? -last.date.timeIntervalSinceNow : INFINITY;
-            if (age < kStaleBackupLifetime) {
-              TWAdBlockLog(@"BACKUP %@: serving the last clean backup again (%.1f s old)",
-                           info.channel, age);
+            TWAdBlockServedPlaylist *last = [self freshServedPlaylistForPath:URL.path];
+            if (last) {
+              TWAdBlockLog(@"BACKUP %@: serving the last clean playlist again (%.1f s old)",
+                           info.channel, -last.date.timeIntervalSinceNow);
               return completion(last.text);
             }
             TWAdBlockLog(@"BACKUP %@: passing ads through", info.channel);
             passOriginal();
           }];
   });
+}
+
+// Runs on self.queue
+- (void)rememberServed:(NSString *)text path:(NSString *)path {
+  TWAdBlockServedPlaylist *served = [[TWAdBlockServedPlaylist alloc] init];
+  served.text = text;
+  served.date = [NSDate date];
+  // Useless after kStalePlaylistLifetime, so few are worth keeping
+  if (self.servedPlaylists.count > 100) [self.servedPlaylists removeAllObjects];
+  self.servedPlaylists[path] = served;
+}
+
+// The last clean playlist, while it may be served again. Runs on self.queue
+- (TWAdBlockServedPlaylist *)freshServedPlaylistForPath:(NSString *)path {
+  TWAdBlockServedPlaylist *last = self.servedPlaylists[path];
+  return last && -last.date.timeIntervalSinceNow < kStalePlaylistLifetime ? last : nil;
 }
 
 // vaft: during a preroll the player never loads the ad (it gets a backup), so load one ad segment
@@ -318,7 +342,7 @@ NSString *const TWAdBlockBackupRequestKey = @"TWAdBlockBackupRequest";
   }
 }
 
-// Runs on self.queue
+// Runs on self.queue. No type starts after deadline
 - (void)tryTypes:(NSArray<NSString *> *)types
            index:(NSUInteger)index
             info:(TWAdBlockMediaInfo *)info
@@ -343,18 +367,26 @@ NSString *const TWAdBlockBackupRequestKey = @"TWAdBlockBackupRequest";
             deadline:deadline
           completion:completion];
   };
+  // With nothing clean to serve again (a preroll) giving up mid-type would show the ad, so the type
+  // is finished first
+  BOOL (^outOfTime)(void) = ^BOOL {
+    return deadline.timeIntervalSinceNow <= 0 && [self freshServedPlaylistForPath:path];
+  };
+  self.backupMasters[[self keyForChannel:info.channel type:type]].unfinished = NO;
   [self backupVariantForChannel:info.channel
                      playerType:type
                         variant:info.variant
-                       deadline:deadline
+                      outOfTime:outOfTime
                      completion:^(TWAdBlockVariant *variant) {
-                       if (deadline.timeIntervalSinceNow <= 0) {
+                       if (outOfTime()) {
                          // Not a failure: what this type has so far is kept, and the next poll goes
                          // on from there
-                         if (self.backupMasters[[self keyForChannel:info.channel type:type]]) {
+                         TWAdBlockBackupMaster *master =
+                             self.backupMasters[[self keyForChannel:info.channel type:type]];
+                         if (master) {
                            TWAdBlockLog(@"BACKUP %@ %@: out of time, continuing next poll", info.channel,
                                         type);
-                           self.nextTypeIndex[info.channel] = @(position);
+                           master.unfinished = YES;
                          }
                          return next();
                        }
@@ -497,12 +529,12 @@ NSString *const TWAdBlockBackupRequestKey = @"TWAdBlockBackupRequest";
   return [NSString stringWithFormat:@"%@|%@", channel, type];
 }
 
-// Runs on self.queue; calls back on self.queue. Past the deadline no new request starts: it calls
-// back with nil and keeps the token for the next call
+// Runs on self.queue; calls back on self.queue. Once out of time no new request starts: it
+// calls back with nil and keeps the token for the next call
 - (void)backupVariantForChannel:(NSString *)channel
                      playerType:(NSString *)type
                         variant:(TWAdBlockVariant *)variant
-                       deadline:(NSDate *)deadline
+                      outOfTime:(BOOL (^)(void))outOfTime
                      completion:(void (^)(TWAdBlockVariant *variant))completion {
   NSString *key = [self keyForChannel:channel type:type];
   BOOL signedOut = [tweakDefaults boolForKey:@"TWAdBlockSignedOutBackups"];
@@ -576,7 +608,7 @@ NSString *const TWAdBlockBackupRequestKey = @"TWAdBlockBackupRequest";
           [items addObject:[NSString stringWithFormat:@"%@=%@", name, queryEncode(value)]];
         }];
         components.percentEncodedQuery = [items componentsJoinedByString:@"&"];
-        if (deadline.timeIntervalSinceNow <= 0) {
+        if (outOfTime()) {
           // Another playlist's poll may have opened this backup in the meantime
           if (!self.backupMasters[key]) {
             TWAdBlockBackupMaster *master = [[TWAdBlockBackupMaster alloc] init];
