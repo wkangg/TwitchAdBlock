@@ -20,13 +20,6 @@ static BOOL isMediaPlaylist(NSURL *URL) {
   return [host hasSuffix:@".ttvnw.net"] || [host hasSuffix:@".live-video.net"];
 }
 
-static _Atomic CFAbsoluteTime lastAdPlaylistTime;
-
-NSTimeInterval TWAdBlockSecondsSinceAdPlaylist(void) {
-  CFAbsoluteTime time = lastAdPlaylistTime;
-  return time ? CFAbsoluteTimeGetCurrent() - time : -1;
-}
-
 static void logMaster(NSURL *URL, NSString *text) {
   if (!TWAdBlockLogEnabled()) return;
   NSURLComponents *components = [NSURLComponents componentsWithURL:URL resolvingAgainstBaseURL:NO];
@@ -59,7 +52,6 @@ static void logMaster(NSURL *URL, NSString *text) {
 static void logMedia(NSURL *URL, NSString *text) {
   if (!TWAdBlockLogEnabled()) return;
   TWAdBlockMediaPlaylist *playlist = [TWAdBlockMediaPlaylist playlistWithText:text];
-  if (playlist.adSegments || playlist.adRanges) lastAdPlaylistTime = CFAbsoluteTimeGetCurrent();
   NSString *state = playlist.stateDescription;
   NSString *kind = [state componentsSeparatedByString:@" "].firstObject;
   // Log only changes per playlist, so a long stream doesn't flood the log
