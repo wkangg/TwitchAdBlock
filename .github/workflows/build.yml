@@ -1,10 +1,23 @@
 name: CI
 
 on:
+  # Only what can't change the debs is ignored, so a new file builds until it's listed. Keep both lists the same.
   push:
+    paths-ignore:
+      - "**.md"
+      - "LICENSE"
+      - "tools/**"
+      - "tests/**"
+      - ".github/workflows/tests.yml"
   # Builds pull requests from forks. Their code is untrusted: this event gives it a read-only token and no secrets, so
   # never switch it to pull_request_target.
   pull_request:
+    paths-ignore:
+      - "**.md"
+      - "LICENSE"
+      - "tools/**"
+      - "tests/**"
+      - ".github/workflows/tests.yml"
   workflow_dispatch:
     inputs:
       ipa_url:
