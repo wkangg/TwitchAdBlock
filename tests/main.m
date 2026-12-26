@@ -277,6 +277,18 @@ static void testNumbering(void) {
     NSString *text = media(125 + i, 103 + i, 50 + i * 2, threeLive());
     check([NSString stringWithFormat:@"live poll %ld after the ads", (long)i + 1], poll(backups, @"original", text), text);
   }
+
+  // Twitch could drop twitch-trigger, which is what gets every live playlist cleaned today
+  printf("no ad marker and no backup\n");
+  backups = launch();
+  NSString *adHint = @"#EXT-X-TWITCH-PREFETCH:https://video.test/adsquared/1.ts\n";
+  check(@"ad segments: prefetch dropped",
+        poll(backups, @"ads", media(100, NSNotFound, 0, [ads stringByAppendingString:kPrefetch])),
+        media(100, NSNotFound, 0, ads));
+  check(@"prefetch of an ad: dropped", poll(backups, @"hint", media(100, 90, 0, [threeLive() stringByAppendingString:adHint])),
+        media(100, 90, 0, threeLive()));
+  NSString *noAds = media(100, 90, 0, [threeLive() stringByAppendingString:kPrefetch]);
+  check(@"no ads: prefetch kept", poll(backups, @"clean", noAds), noAds);
 }
 
 int main(void) {
