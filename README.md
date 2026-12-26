@@ -12,7 +12,7 @@ Twitch inserts ads into the stream itself (server-side ad insertion, or SSAI). T
 2. **Ad detection.** `TWAdBlockPlaylist` parses each media playlist and spots ad breaks by their `twitch-stitched-ad` DATERANGEs, `EXT-X-CUE-OUT`, and ad segment titles and URLs (`Amazon|…`, `DCM`, `/adsquared/`, …).
 3. **Backup streams.** When a break is announced, `TWAdBlockBackups` asks for a new playback token with a different player type (`mobile_feed` first, then `embed`, `popout`, `site`, `mobile_web`, …), using the app's own request headers. It builds a new usher URL, picks the variant closest to what the player is watching, and serves the first playlist without ads in place of the original.
 4. **Seamless numbering.** The backup and the original count segments differently, and every SSAI break shifts the original's numbers and timestamps. To keep the player from replaying or skipping video, every playlist for a channel is renumbered onto one timeline, lined up by `#EXT-X-TWITCH-LIVE-SEQUENCE` (Twitch's own number for the live segment), or by `PROGRAM-DATE-TIME` when there isn't one.
-5. **Cleanup.** Ad DATERANGEs (which drive the yellow "Ad 00:00" bar), prefetch and preload hints are removed from every playlist the player gets.
+5. **Cleanup.** Ad DATERANGEs (which drive the yellow "Ad 00:00" bar) are removed from every playlist the player gets. Prefetch and preload hints are removed only from playlists that signal an ad break, so low latency keeps working on the rest.
 
 The tweak also:
 
@@ -48,6 +48,7 @@ In Twitch, go to your account menu → **Settings**, then the **TwitchAdBlock** 
 | Setting | Default | What it does |
 | --- | --- | --- |
 | Ad Block | On | Turns ad blocking on or off |
+| Signed-Out Backup Streams | Off | Experimental: during an ad, requests the backup stream as a signed-out viewer, because on the web, ones requested with the account often carried the same ad |
 | Hide Promotions | On | Hides the sponsor banner under the player and the "Try Ad-Free" Turbo upsells (works with Ad Block off) |
 | Ad Detection Log | Off | Records the stream tokens, playlists and ad breaks the player sees |
 | View Log | | Shows the end of the log and lets you share the whole file |
