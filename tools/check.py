@@ -57,7 +57,7 @@ IMPORTS = ['_swift_unknownObjectWeakAssign', '_swift_unknownObjectWeakLoadStrong
 STRINGS = {
     'Twitch': [b'query PrefetchPlaybackAccessToken', b'on FeedAd {', b'feedItems(',  # the feed query's typename, field
                b'App Update Available'],  # the update alert's title (Tweak.x)
-    'Frameworks/TwitchGraphQLAPI.framework/TwitchGraphQLAPI': [b'query ChannelSkin(', b'channelSkin'],
+    'Frameworks/TwitchGraphQLAPI.framework/TwitchGraphQLAPI': [b'query FeedItems(', b'query ChannelSkin(', b'channelSkin'],
     'main.jsbundle': [b'StreamAccessTokenQuery', b'VodAccessTokenQuery', b'ChannelSkins', b'TurboUpsellButton',
                       b'channelSkin'],
 }
