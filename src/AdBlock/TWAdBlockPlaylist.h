@@ -46,6 +46,12 @@
 
 BOOL TWAdBlockHasAdMarkers(NSString *text);
 
+// Twitch leaves a finished ad and its ranges in the playlist for ~30 s after the stream is back.
+// Returns the playlist without them, starting at the first live segment after the ad and with
+// MEDIA-SEQUENCE raised to match, or the same text while an ad is on or fewer than minLive live
+// segments follow it
+NSString *TWAdBlockDropFinishedAds(NSString *text, NSInteger minLive);
+
 // Drops ad DATERANGEs (so the app shows no ad UI) and, during a break, low-latency prefetch
 // lines; unless NSNotFound, sets MEDIA-SEQUENCE
 NSString *TWAdBlockCleanPlaylist(NSString *text, NSInteger sequence);

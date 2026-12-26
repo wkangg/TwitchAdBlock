@@ -86,7 +86,9 @@ static BOOL isAdDateRange(NSString *line) {
     } else if ([line hasPrefix:@"#EXT-X-MEDIA-SEQUENCE:"]) {
       playlist->_sequence = [line substringFromIndex:22].integerValue;
     } else if ([line hasPrefix:@"#EXT-X-TWITCH-LIVE-SEQUENCE:"]) {
-      playlist->_liveSequence = [line substringFromIndex:28].integerValue;
+      // The first live segment after an ad has one too: only take the first segment's
+      if (!playlist->_liveSegments && !playlist->_adSegments)
+        playlist->_liveSequence = [line substringFromIndex:28].integerValue;
     } else if ([line hasPrefix:@"#EXT-X-CUE-OUT"]) {
       playlist->_adRanges++;
     } else if ([line hasPrefix:@"#EXT-X-DATERANGE:"]) {
@@ -191,6 +193,99 @@ static BOOL hasBreak(NSString *text) {
 BOOL TWAdBlockHasAdMarkers(NSString *text) {
   return [text containsString:@"twitch-ad-quartile"] || [text containsString:@"twitch-maf-ad"] ||
          [text containsString:@"twitch-trigger"] || hasBreak(text);
+}
+
+// ryanbr vaft 68.5.76, 68.5.81, 68.5.118 and 68.5.139. The ad is over when Twitch marks the source
+// as live again (a twitch-stream-source range) after the last ad's start. Twitch can drop the ad's
+// range while its last segments are still listed; then the live segments after them are enough
+NSString *TWAdBlockDropFinishedAds(NSString *text, NSInteger minLive) {
+  // CUE-OUT has no date to tell whether it's over
+  if (!hasBreak(text) || [text containsString:@"#EXT-X-CUE-OUT"]) return text;
+  NSArray<NSString *> *all = lines(text);
+  NSDate *lastAdStart, *lastAdEnd, *liveStart, *firstSegmentDate;
+  BOOL allEndsKnown = YES;
+  NSUInteger lastAdLine = NSNotFound;
+  NSInteger segments = 0, segmentsThroughAd = 0;
+  NSTimeInterval seconds = 0, secondsThroughAd = 0;
+  NSString *title;
+  for (NSUInteger i = 0; i < all.count; i++) {
+    NSString *line = all[i];
+    if ([line hasPrefix:@"#EXTINF:"]) {
+      NSRange comma = [line rangeOfString:@","];
+      title = comma.location == NSNotFound ? @"" : [line substringFromIndex:comma.location + 1];
+      seconds += [line substringFromIndex:8].doubleValue;
+    } else if (title && line.length && ![line hasPrefix:@"#"]) {
+      segments++;
+      if (![title isEqualToString:@"live"] || isAdSegmentURL(line)) {
+        lastAdLine = i;
+        segmentsThroughAd = segments;
+        secondsThroughAd = seconds;
+      }
+      title = nil;
+    } else if (!firstSegmentDate && [line hasPrefix:@"#EXT-X-PROGRAM-DATE-TIME:"]) {
+      firstSegmentDate = parseDate([line substringFromIndex:25]);
+    } else if ([line hasPrefix:@"#EXT-X-DATERANGE:"]) {
+      NSString *rangeClass = TWAdBlockAttribute(line, @"CLASS");
+      BOOL isAd = isBreakClass(rangeClass);
+      if (!isAd && ![rangeClass isEqualToString:@"twitch-stream-source"]) continue;
+      NSString *startString = TWAdBlockAttribute(line, @"START-DATE");
+      NSDate *start = startString ? parseDate(startString) : nil;
+      if (isAd) {
+        if (!start) return text;
+        lastAdStart = lastAdStart ? [lastAdStart laterDate:start] : start;
+        NSTimeInterval duration = TWAdBlockAttribute(line, @"DURATION").doubleValue;
+        if (duration <= 0) allEndsKnown = NO;
+        NSDate *end = [start dateByAddingTimeInterval:duration];
+        lastAdEnd = lastAdEnd ? [lastAdEnd laterDate:end] : end;
+      } else if (start && [TWAdBlockAttribute(line, @"X-TV-TWITCH-STREAM-SOURCE") isEqualToString:@"live"]) {
+        liveStart = liveStart ? [liveStart laterDate:start] : start;
+      }
+    }
+  }
+  if (lastAdLine == NSNotFound) {
+    // Only the ranges are left. A new ad's come before its segments too, but end after the first one
+    if (!lastAdStart || !allEndsKnown || !firstSegmentDate || [lastAdEnd compare:firstSegmentDate] == NSOrderedDescending)
+      return text;
+  } else if (segments - segmentsThroughAd < minLive ||
+             (lastAdStart && (!liveStart || [liveStart compare:lastAdStart] != NSOrderedDescending))) {
+    return text;
+  }
+
+  NSMutableArray<NSString *> *output = [NSMutableArray array];
+  BOOL inSegments = NO;
+  NSString *map;
+  for (NSUInteger i = 0; i < all.count; i++) {
+    NSString *line = all[i];
+    if ([line hasPrefix:@"#EXT-X-DATERANGE:"] && isBreakClass(TWAdBlockAttribute(line, @"CLASS"))) continue;
+    if ([line hasPrefix:@"#EXT-X-MEDIA-SEQUENCE:"]) {
+      NSInteger sequence = [line substringFromIndex:22].integerValue + segmentsThroughAd;
+      [output addObject:[NSString stringWithFormat:@"#EXT-X-MEDIA-SEQUENCE:%ld", (long)sequence]];
+      continue;
+    }
+    // Has the player start at the top, for an ad at the start of a session. Twitch drops it with the ad
+    if ([line hasPrefix:@"#EXT-X-START:"]) continue;
+    // The stream's time at the first segment
+    if ([line hasPrefix:@"#EXT-X-TWITCH-ELAPSED-SECS:"]) {
+      NSTimeInterval elapsed = [line substringFromIndex:27].doubleValue + secondsThroughAd;
+      [output addObject:[NSString stringWithFormat:@"#EXT-X-TWITCH-ELAPSED-SECS:%.3f", elapsed]];
+      continue;
+    }
+    if (lastAdLine == NSNotFound || i > lastAdLine) {
+      [output addObject:line];
+      continue;
+    }
+    // Up to the end of the ad: keep the header, and the last EXT-X-MAP, which the segments after it
+    // may still use. The live number here is a dropped segment's
+    if ([line isEqualToString:@"#EXT-X-DISCONTINUITY"] || [line hasPrefix:@"#EXT-X-PROGRAM-DATE-TIME:"] ||
+        [line hasPrefix:@"#EXTINF:"])
+      inSegments = YES;
+    if ([line hasPrefix:@"#EXT-X-MAP:"])
+      map = line;
+    else if (!inSegments && ![line hasPrefix:@"#EXT-X-TWITCH-LIVE-SEQUENCE:"])
+      [output addObject:line];
+    if (i == lastAdLine && map) [output addObject:map];
+  }
+  return [output componentsJoinedByString:@"\n"];
 }
 
 NSString *TWAdBlockCleanPlaylist(NSString *text, NSInteger sequence) {

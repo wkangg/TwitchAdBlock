@@ -18,11 +18,16 @@ static NSString *const kTokenQuery =
 // autoplay was usually clean during prerolls on the web (B-052). From ryanbr's vaft (68.5.100,
 // 68.5.112), all full quality: site asked for as the iOS app ("site/ios", clean at 1080p60 when
 // site had the ad), and the website's channel home and creator dashboard players.
+// Signed-out checks of the 30 biggest channels on 2026-12-26: all of these get a stream. mobile_player
+// (the app's own player) had ads on 6 channels, the others on 8 or 9. site as a PlayStation did no
+// better than site, and vaft dropped site-PS4 (68.5.117); they are here as extra chances, since a new
+// session sometimes gets no ad. picture-by-picture and autoplay are 360p, so they stay last
 // A type may name its platform after a slash; else platformForPlayerType picks it
 static NSArray<NSString *> *backupPlayerTypes(void) {
   return @[
-    @"mobile_feed", @"embed", @"popout", @"site", @"site/ios", @"channel_home_live", @"dashboard",
-    @"mobile_web", @"frontpage", @"picture-by-picture", @"autoplay"
+    @"mobile_feed", @"mobile_player", @"embed", @"popout", @"site", @"site/ios", @"mobile_feed/android",
+    @"channel_home_live", @"dashboard", @"site/ps4", @"site/ps5", @"mobile_web", @"frontpage",
+    @"picture-by-picture", @"autoplay"
   ];
 }
 
@@ -54,6 +59,14 @@ static const NSTimeInterval kRequestTimeout = 1.5;
 static const NSTimeInterval kStalePlaylistLifetime = 10;
 // How far a backup's newest segment may be dated before the stream's (vaft's figure)
 static const NSTimeInterval kMaxBackupLag = 20;
+// Live segments that must follow a finished ad before it's cut out. The original waits for 24 s of
+// them: until then a backup covers the break, and one that ran kMaxBackupLag behind at the last poll
+// still meets the original's first segment. A backup is the alternative to the ad, so it needs less (vaft takes 2)
+static const NSInteger kMinLiveInOriginal = 12;
+static const NSInteger kMinLiveInBackup = 4;
+// Types refused signed out, with none accepted in between, before a channel's backups are requested
+// signed in
+static const NSUInteger kMaxSignedOutRefusals = 3;
 
 // ryanbr vaft 68.5.126: backup tokens asked for as a signed-out viewer. Signed in, every backup
 // carried the account's ad break after break; signed out, a clean full-quality backup came at once.
@@ -104,8 +117,15 @@ static NSString *queryEncode(NSString *value) {
 @interface TWAdBlockSequenceReference : NSObject
 @property(nonatomic, strong) NSDate *date;
 @property(nonatomic, assign) NSInteger sequence;
+// The last segment too when that playlist had ads: each ad ends on a short segment, so dates and
+// numbers don't line up across them. nil when it had none
+@property(nonatomic, strong) NSDate *lastDate;
+@property(nonatomic, assign) NSInteger lastSequence;
 // The player's number minus the stream's live number, NSNotFound until a playlist had one
 @property(nonatomic, assign) NSInteger liveOffset;
+// The last playlist served (the original or a backup): its path, and the player's number minus its own
+@property(nonatomic, copy) NSString *path;
+@property(nonatomic, assign) NSInteger offset;
 @end
 @implementation TWAdBlockSequenceReference
 @end
@@ -151,6 +171,10 @@ NSString *const TWAdBlockBackupRequestKey = @"TWAdBlockBackupRequest";
 @property(nonatomic, strong) NSMutableDictionary<NSString *, NSNumber *> *offsets;
 // By playlist path
 @property(nonatomic, strong) NSMutableDictionary<NSString *, TWAdBlockServedPlaylist *> *servedPlaylists;
+// By channel: types refused signed out since one was last accepted
+@property(nonatomic, strong) NSMutableDictionary<NSString *, NSMutableSet<NSString *> *> *signedOutRefusals;
+// Channels whose backups are requested signed in even with the signed-out setting on
+@property(nonatomic, strong) NSMutableSet<NSString *> *signedInChannels;
 @end
 
 @implementation TWAdBlockBackups
@@ -180,6 +204,8 @@ NSString *const TWAdBlockBackupRequestKey = @"TWAdBlockBackupRequest";
     _references = [NSMutableDictionary dictionary];
     _offsets = [NSMutableDictionary dictionary];
     _servedPlaylists = [NSMutableDictionary dictionary];
+    _signedOutRefusals = [NSMutableDictionary dictionary];
+    _signedInChannels = [NSMutableSet set];
   }
   return self;
 }
@@ -234,6 +260,7 @@ NSString *const TWAdBlockBackupRequestKey = @"TWAdBlockBackupRequest";
 - (void)playlistForMedia:(NSString *)text
                      URL:(NSURL *)URL
               completion:(void (^)(NSString *playlist))completion {
+  text = TWAdBlockDropFinishedAds(text, kMinLiveInOriginal);
   TWAdBlockMediaPlaylist *playlist = [TWAdBlockMediaPlaylist playlistWithText:text];
   // Even when ads pass through, the player gets no ad markers, so the ad UI never starts
   BOOL hasMarkers = TWAdBlockHasAdMarkers(text);
@@ -254,7 +281,7 @@ NSString *const TWAdBlockBackupRequestKey = @"TWAdBlockBackupRequest";
       // stitched timeline the player now plays) until the next live playlist sets a new offset
       if (playlist.adSegments) reference.liveOffset = NSNotFound;
       NSString *how;
-      NSInteger sequence = [self sequenceForPlaylist:playlist alignedTo:reference how:&how];
+      NSInteger sequence = [self sequenceForPlaylist:playlist path:URL.path alignedTo:reference how:&how];
       if (sequence == NSNotFound) return serveOriginal(original);
       NSInteger offset = sequence - playlist.sequence;
       if (offset != self.offsets[URL.path].integerValue)
@@ -263,7 +290,9 @@ NSString *const TWAdBlockBackupRequestKey = @"TWAdBlockBackupRequest";
                      how);
       if (self.offsets.count > 1000) [self.offsets removeAllObjects];
       self.offsets[URL.path] = @(offset);
-      [self remember:playlist servedAs:sequence in:reference];
+      [self remember:playlist path:URL.path servedAs:sequence in:reference];
+      // Remembered from live segments before the ads
+      if (playlist.adSegments) reference.liveOffset = NSNotFound;
       serveOriginal(offset || hasMarkers ? TWAdBlockCleanPlaylist(text, sequence) : text);
     };
     // Swap from the announcing poll on (an ad range before any ad segment), like vaft does:
@@ -402,6 +431,8 @@ NSString *const TWAdBlockBackupRequestKey = @"TWAdBlockBackupRequest";
                              NSString *text = data ? [[NSString alloc] initWithData:data
                                                                            encoding:NSUTF8StringEncoding]
                                                    : nil;
+                             // A session's own ad may be over but still listed
+                             if (text) text = TWAdBlockDropFinishedAds(text, kMinLiveInBackup);
                              TWAdBlockMediaPlaylist *backup =
                                  text ? [TWAdBlockMediaPlaylist playlistWithText:text] : nil;
                              if (!backup || backup.adSegments || !backup.liveSegments) {
@@ -446,11 +477,12 @@ NSString *const TWAdBlockBackupRequestKey = @"TWAdBlockBackupRequest";
                                  [self referenceForPlaylist:playlist path:path];
                              NSString *how = @"no reference";
                              NSInteger sequence = reference ? [self sequenceForPlaylist:backup
+                                                                                   path:variant.URL.path
                                                                               alignedTo:reference
                                                                                     how:&how]
                                                             : NSNotFound;
                              if (sequence != NSNotFound)
-                               [self remember:backup servedAs:sequence in:reference];
+                               [self remember:backup path:variant.URL.path servedAs:sequence in:reference];
                              TWAdBlockLog(@"BACKUP %@ %@ %@: clean, serving seq %ld (own %ld, %@)",
                                           info.channel, type, variant.video ?: variant.resolution,
                                           (long)sequence, (long)backup.sequence, how);
@@ -464,16 +496,24 @@ NSString *const TWAdBlockBackupRequestKey = @"TWAdBlockBackupRequest";
 // segment that starts between two of the player's goes to the later number, so the player
 // replays a fraction of a second instead of skipping it (sources can be ~0.25 s apart). shift is
 // how far the segment starts after the moment its number stands for (<= 0 replays).
-- (NSInteger)sequenceForDate:(NSDate *)date
-                   alignedTo:(TWAdBlockSequenceReference *)reference
-                       shift:(NSTimeInterval *)shift {
+- (NSInteger)sequenceForFirstSegmentOf:(TWAdBlockMediaPlaylist *)playlist
+                             alignedTo:(TWAdBlockSequenceReference *)reference
+                                 shift:(NSTimeInterval *)shift {
+  NSDate *date = playlist.firstSegmentDate;
   *shift = 0;
   if (!date || !reference.date || reference.sequence == NSNotFound) return NSNotFound;
   NSTimeInterval interval = [date timeIntervalSinceDate:reference.date];
+  NSInteger sequence = reference.sequence;
+  // A playlist without ads goes on from the last segment. One with them is another quality of the
+  // same break: count from the nearer end, so as few short segments as possible are in between
+  if (reference.lastDate && (!playlist.adSegments || fabs([date timeIntervalSinceDate:reference.lastDate]) < fabs(interval))) {
+    interval = [date timeIntervalSinceDate:reference.lastDate];
+    sequence = reference.lastSequence;
+  }
   // 0.1 s of slack: ad segments are 2.002 s, and jitter shouldn't cost a 2 s replay
   NSInteger segments = (NSInteger)ceil(interval / 2.0 - 0.05);
   *shift = interval - segments * 2.0;
-  return reference.sequence + segments;
+  return sequence + segments;
 }
 
 // The player's number for a playlist's first segment: by the stream's live number when it and
@@ -483,10 +523,17 @@ NSString *const TWAdBlockBackupRequestKey = @"TWAdBlockBackupRequest";
 // segment after a break got the next number and the player replayed a 2 s segment. how says
 // which way and the date shift (> 0: the segment's date is after the moment its number stands for)
 - (NSInteger)sequenceForPlaylist:(TWAdBlockMediaPlaylist *)playlist
+                            path:(NSString *)path
                        alignedTo:(TWAdBlockSequenceReference *)reference
                              how:(NSString **)how {
+  // The player is still on this playlist, and a segment's MEDIA-SEQUENCE never changes in it. Its live
+  // number can disappear and its dates can move for the same segments
+  if (playlist.sequence != NSNotFound && [reference.path isEqualToString:path]) {
+    *how = @"same playlist";
+    return playlist.sequence + reference.offset;
+  }
   NSTimeInterval shift;
-  NSInteger byDate = [self sequenceForDate:playlist.firstSegmentDate alignedTo:reference shift:&shift];
+  NSInteger byDate = [self sequenceForFirstSegmentOf:playlist alignedTo:reference shift:&shift];
   if (playlist.liveSequence == NSNotFound || reference.liveOffset == NSNotFound) {
     *how = [NSString stringWithFormat:@"by date, %+.3f s", shift];
     return byDate;
@@ -514,16 +561,24 @@ NSString *const TWAdBlockBackupRequestKey = @"TWAdBlockBackupRequest";
   if (self.references.count > 1000) [self.references removeAllObjects];
   reference = [[TWAdBlockSequenceReference alloc] init];
   reference.liveOffset = NSNotFound;
-  [self remember:playlist servedAs:playlist.sequence in:reference];
+  [self remember:playlist path:path servedAs:playlist.sequence in:reference];
   self.references[key] = reference;
   return reference;
 }
 
 - (void)remember:(TWAdBlockMediaPlaylist *)playlist
+            path:(NSString *)path
         servedAs:(NSInteger)sequence
               in:(TWAdBlockSequenceReference *)reference {
   reference.date = playlist.firstSegmentDate;
   reference.sequence = sequence;
+  reference.path = playlist.sequence != NSNotFound && sequence != NSNotFound ? path : nil;
+  if (reference.path) reference.offset = sequence - playlist.sequence;
+  reference.lastDate = nil;
+  if (playlist.adSegments && sequence != NSNotFound) {
+    reference.lastDate = playlist.lastSegmentDate;
+    reference.lastSequence = sequence + playlist.adSegments + playlist.liveSegments - 1;
+  }
   // A playlist without one keeps the last offset: the player's numbering didn't change
   if (playlist.liveSequence != NSNotFound && sequence != NSNotFound)
     reference.liveOffset = sequence - playlist.liveSequence;
@@ -531,6 +586,19 @@ NSString *const TWAdBlockBackupRequestKey = @"TWAdBlockBackupRequest";
 
 - (NSString *)keyForChannel:(NSString *)channel type:(NSString *)type {
   return [NSString stringWithFormat:@"%@|%@", channel, type];
+}
+
+// ryanbr vaft 68.5.137: a channel that needs an account to watch (age-restricted, for one) refuses
+// every signed-out request, so no backup ever worked there. Counted by type, so one type that keeps
+// failing can't switch a channel where the others work. Runs on self.queue
+- (void)signedOutRefused:(NSString *)type forChannel:(NSString *)channel {
+  NSMutableSet *refused = self.signedOutRefusals[channel];
+  if (!refused) self.signedOutRefusals[channel] = refused = [NSMutableSet set];
+  [refused addObject:type];
+  if (refused.count < kMaxSignedOutRefusals || [self.signedInChannels containsObject:channel]) return;
+  [self.signedInChannels addObject:channel];
+  TWAdBlockLog(@"BACKUP %@: signed-out requests refused for %@, requesting backups signed in", channel,
+               [[refused.allObjects sortedArrayUsingSelector:@selector(compare:)] componentsJoinedByString:@", "]);
 }
 
 // Runs on self.queue; calls back on self.queue. Once out of time no new request starts: it
@@ -541,7 +609,8 @@ NSString *const TWAdBlockBackupRequestKey = @"TWAdBlockBackupRequest";
                       outOfTime:(BOOL (^)(void))outOfTime
                      completion:(void (^)(TWAdBlockVariant *variant))completion {
   NSString *key = [self keyForChannel:channel type:type];
-  BOOL signedOut = [tweakDefaults boolForKey:@"TWAdBlockSignedOutBackups"];
+  BOOL signedOut = [tweakDefaults boolForKey:@"TWAdBlockSignedOutBackups"] &&
+                   ![self.signedInChannels containsObject:channel];
   TWAdBlockBackupMaster *cached = self.backupMasters[key];
   // A session opened before the setting changed isn't reused
   if (cached && cached.signedOut == signedOut && -cached.date.timeIntervalSinceNow < kBackupLifetime) {
@@ -590,6 +659,8 @@ NSString *const TWAdBlockBackupRequestKey = @"TWAdBlockBackupRequest";
           TWAdBlockLog(@"BACKUP %@ %@: %@token failed (%ld) %@", channel, type,
                        signedOut ? @"signed-out " : @"", (long)status,
                        body.length > 300 ? [body substringToIndex:300] : body);
+          // Twitch answered without a token. A failed request (Twitch down, rate limiting) doesn't count
+          if (signedOut && json) [self signedOutRefused:type forChannel:channel];
           return completion(nil);
         }
         NSURLComponents *components = [NSURLComponents componentsWithURL:masterURL
@@ -645,8 +716,11 @@ NSString *const TWAdBlockBackupRequestKey = @"TWAdBlockBackupRequest";
         NSArray<TWAdBlockVariant *> *variants = text ? [TWAdBlockVariant variantsInMaster:text] : nil;
         if (!variants.count) {
           TWAdBlockLog(@"BACKUP %@ %@: master failed (%ld)", channel, type, (long)status);
+          if (signedOut && status >= 400 && status < 500 && status != 429)
+            [self signedOutRefused:type forChannel:channel];
           return completion(nil);
         }
+        if (signedOut) [self.signedOutRefusals removeObjectForKey:channel];
         TWAdBlockBackupMaster *master = [[TWAdBlockBackupMaster alloc] init];
         master.variants = variants;
         master.date = [NSDate date];

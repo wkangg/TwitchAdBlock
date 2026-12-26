@@ -81,6 +81,11 @@ static void testParser(void) {
   check(@"roll type", ads.rollType, @"MIDROLL");
   check(@"no live sequence when an ad is first", @(ads.liveSequence), @(NSNotFound));
 
+  // Each is numbered for the segment after it, and the first segment's is the playlist's
+  NSString *resumed = @"#EXT-X-TWITCH-LIVE-SEQUENCE:91\n";
+  check(@"live sequence of the first segment, not of the one after the ad",
+        @(parse(media(100, 90, 0, [@[ midroll(), live(), ad(), resumed, live() ] componentsJoinedByString:@""])).liveSequence), @90);
+
   printf("ad URLs titled live\n");
   for (NSString *path in @[ @"adsquared/1.ts", @"_404/1.ts", @"processing.ts" ])
     check(path, @(parse(media(100, 90, 0, segment(@"live", [@"https://video.test/" stringByAppendingString:path]))).adSegments), @1);
@@ -123,9 +128,76 @@ static void testCleanup(void) {
   check(@"100 to 107", TWAdBlockCleanPlaylist(media(100, 90, 0, threeLive()), 107), media(107, 90, 0, threeLive()));
 }
 
+// seconds is when it starts
+static NSString *datedRange(NSString *rangeClass, NSTimeInterval seconds, NSString *attributes) {
+  return [NSString stringWithFormat:@"#EXT-X-DATERANGE:ID=\"x\",CLASS=\"%@\",START-DATE=\"%@\"%@\n", rangeClass,
+                                    dateString(seconds), attributes];
+}
+static NSString *stitchedAd(NSTimeInterval start) {
+  return datedRange(@"twitch-stitched-ad", start, @",DURATION=4.000,X-TV-TWITCH-AD-ROLL-TYPE=\"MIDROLL\"");
+}
+static NSString *join(NSArray<NSString *> *parts) { return [parts componentsJoinedByString:@""]; }
+static NSString *fourLive(void) { return [threeLive() stringByAppendingString:live()]; }
+static NSString *twelveLive(void) { return join(@[ fourLive(), fourLive(), fourLive() ]); }
+static NSString *dateLine(NSTimeInterval seconds) {
+  return [NSString stringWithFormat:@"#EXT-X-PROGRAM-DATE-TIME:%@\n", dateString(seconds)];
+}
+
+// The live stream from seconds on, the way Twitch lists it after an ad
+static NSString *liveAgain(NSTimeInterval seconds, NSInteger liveSequence, NSString *segments) {
+  return join(@[
+    datedRange(@"twitch-stream-source", seconds, @",X-TV-TWITCH-STREAM-SOURCE=\"live\""), @"#EXT-X-DISCONTINUITY\n",
+    [NSString stringWithFormat:@"#EXT-X-TWITCH-LIVE-SEQUENCE:%ld\n", (long)liveSequence],
+    dateLine(seconds), segments
+  ]);
+}
+
+// A playlist that starts with the live stream after an ad: what is left once the ad is dropped
+static NSString *afterAd(NSInteger sequence, NSString *liveAgain) {
+  return [NSString stringWithFormat:@"#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:%ld\n%@", (long)sequence, liveAgain];
+}
+
+static NSString *dropAds(NSString *text) { return TWAdBlockDropFinishedAds(text, 4); }
+
+static void testFinishedAds(void) {
+  printf("finished ad still listed\n");
+  NSString *twoAds = [ad() stringByAppendingString:ad()];
+  NSString *back = liveAgain(4, 90, fourLive());
+  check(@"dropped, with the segments before it", dropAds(media(100, 80, -2, join(@[ stitchedAd(0), live(), twoAds, back ]))),
+        afterAd(103, back));
+  check(@"start at the top gone, and the stream's time 4 s on",
+        dropAds(media(100, 80, 0, join(@[ @"#EXT-X-START:TIME-OFFSET=0.000\n#EXT-X-TWITCH-ELAPSED-SECS:50.500\n", stitchedAd(0), twoAds, back ]))),
+        afterAd(102, [@"#EXT-X-TWITCH-ELAPSED-SECS:54.500\n" stringByAppendingString:back]));
+  NSString *map = @"#EXT-X-MAP:URI=\"https://video.test/init.mp4\"\n";
+  check(@"the last EXT-X-MAP is kept", dropAds(media(100, NSNotFound, 0, join(@[ stitchedAd(0), map, twoAds, back ]))),
+        afterAd(102, [map stringByAppendingString:back]));
+
+  printf("ad not over yet\n");
+  NSDictionary<NSString *, NSString *> *bodies = @{
+    @"too few live segments" : join(@[ stitchedAd(0), twoAds, liveAgain(4, 90, threeLive()) ]),
+    @"not marked live" : join(@[ stitchedAd(0), twoAds, fourLive() ]),
+    @"live mark from before the ad" : join(@[ liveAgain(-60, 60, @""), stitchedAd(0), twoAds, fourLive() ]),
+    @"another ad announced" : join(@[ stitchedAd(0), stitchedAd(12), twoAds, back ]),
+    @"announced, no segments yet" : join(@[ stitchedAd(8), fourLive() ]),
+    @"CUE-OUT" : join(@[ @"#EXT-X-CUE-OUT:30\n", stitchedAd(0), twoAds, back ]),
+  };
+  for (NSString *what in bodies) {
+    NSString *text = media(100, NSNotFound, 0, bodies[what]);
+    check(what, dropAds(text), text);
+  }
+
+  printf("only a finished ad's range is left\n");
+  check(@"range dropped", dropAds(media(100, 90, 10, [stitchedAd(6) stringByAppendingString:threeLive()])),
+        media(100, 90, 10, threeLive()));
+  NSString *noDuration = media(100, 90, 10, [datedRange(@"twitch-stitched-ad", 6, @"") stringByAppendingString:threeLive()]);
+  check(@"kept without a duration", dropAds(noDuration), noDuration);
+}
+
 #pragma mark - Numbering
 
 static NSString *backupText;
+// Twitch gives signed-out viewers (no Authorization) no token
+static BOOL refuseSignedOut;
 
 // Answers the tweak's own requests: a token, a master with one variant, and backupText
 @interface TwitchStub : NSURLProtocol
@@ -137,7 +209,9 @@ static NSString *backupText;
   NSURL *URL = self.request.URL;
   NSString *body = backupText;
   if ([URL.host isEqualToString:@"gql.twitch.tv"])
-    body = @"{\"data\":{\"streamPlaybackAccessToken\":{\"value\":\"made-up\",\"signature\":\"made-up\"}}}";
+    body = refuseSignedOut && ![self.request valueForHTTPHeaderField:@"Authorization"]
+               ? @"{\"data\":{\"streamPlaybackAccessToken\":null}}"
+               : @"{\"data\":{\"streamPlaybackAccessToken\":{\"value\":\"made-up\",\"signature\":\"made-up\"}}}";
   else if ([URL.host isEqualToString:@"usher.ttvnw.net"])
     body = @"#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1,VIDEO=\"chunked\"\nhttps://video.test/backup.m3u8\n";
   NSURLResponse *response = [[NSHTTPURLResponse alloc] initWithURL:URL
@@ -163,6 +237,7 @@ static TWAdBlockBackups *launch(void) {
   NSMutableURLRequest *request =
       [NSMutableURLRequest requestWithURL:[NSURL URLWithString:@"https://gql.twitch.tv/gql"]];
   [request setValue:@"made-up" forHTTPHeaderField:@"Client-ID"];
+  [request setValue:@"made-up" forHTTPHeaderField:@"Authorization"];
   [backups recordGQLRequest:request isTokenRequest:YES];
   return backups;
 }
@@ -298,13 +373,102 @@ static void testNumbering(void) {
   check(@"no ads: prefetch kept", poll(backups, @"clean", noAds), noAds);
 }
 
+static void testFinishedAdNumbering(void) {
+  NSString *twoAds = [ad() stringByAppendingString:ad()];
+  printf("midroll with a backup, then the original with the finished ad still listed\n");
+  TWAdBlockBackups *backups = launch();
+  openMaster(backups, @"channel", @"original");
+  poll(backups, @"original", media(100, 90, 0, threeLive()));
+  backupText = media(5000, 95, 10, threeLive());
+  poll(backups, @"original", media(105, 95, 10, announced()));
+  backupText = nil;
+  // The original's own number for this segment is 108
+  NSString *back = liveAgain(14, 97, twelveLive());
+  check(@"starts after the ad, numbered by live number",
+        poll(backups, @"original", media(106, NSNotFound, 10, join(@[ stitchedAd(10), twoAds, back ]))), afterAd(107, back));
+  check(@"same numbers once Twitch drops the ad", poll(backups, @"original", media(109, 98, 16, threeLive())),
+        media(108, 98, 16, threeLive()));
+
+  printf("backup whose own ad is finished but still listed\n");
+  backups = launch();
+  openMaster(backups, @"channel", @"original");
+  poll(backups, @"original", media(100, 90, 0, threeLive()));
+  back = liveAgain(10, 95, fourLive());
+  backupText = media(3, NSNotFound, 6, join(@[ stitchedAd(6), twoAds, back ]));
+  check(@"served from after its ad", poll(backups, @"original", media(105, 95, 10, announced())), afterAd(105, back));
+  back = liveAgain(10.759, 95, fourLive());
+  backupText = media(3, NSNotFound, 6, join(@[ stitchedAd(6), twoAds, back ]));
+  check(@"same numbers with new dates", poll(backups, @"original", media(106, 96, 12, announced())), afterAd(105, back));
+
+  // From a capture: the live number went, the same segments' dates moved, then the ad's range went
+  printf("ads passed through (no master seen), then finished but still listed\n");
+  backups = launch();
+  poll(backups, @"original", media(100, 90, 0, threeLive()));
+  poll(backups, @"original", media(110, NSNotFound, 20, [stitchedAd(20) stringByAppendingString:twoAds]));
+  back = liveAgain(24, 104, twelveLive());
+  check(@"ad dropped", poll(backups, @"original", media(110, NSNotFound, 20, join(@[ stitchedAd(20), twoAds, back ]))),
+        afterAd(112, back));
+  back = join(@[ datedRange(@"twitch-stream-source", 24.759, @",X-TV-TWITCH-STREAM-SOURCE=\"live\""), dateLine(24.759), twelveLive() ]);
+  check(@"same numbers with new dates", poll(backups, @"original", media(110, NSNotFound, 20, join(@[ stitchedAd(20), twoAds, back ]))),
+        afterAd(112, back));
+  check(@"and without the ad's range", poll(backups, @"original", media(111, NSNotFound, 22, [ad() stringByAppendingString:back])),
+        afterAd(112, back));
+
+  // Four ad segments in 5 s (each ad ends on a short one): by date from the first of them, the backup
+  // would start at 111 and replay the live segment at 25 s, which was 114
+  printf("preroll passed through, then another quality, then a backup\n");
+  backups = launch();
+  openMaster(backups, @"channel", @"original");
+  NSString *preroll = media(110, NSNotFound, 20, join(@[ stitchedAd(20), twoAds, twoAds, dateLine(25), live() ]));
+  poll(backups, @"original", preroll);
+  openMaster(backups, @"channel", @"720p");
+  check(@"the same playlist in another quality keeps its numbers", poll(backups, @"720p", preroll),
+        media(110, NSNotFound, 20, join(@[ twoAds, twoAds, dateLine(25), live() ])));
+  backupText = media(7, NSNotFound, 21, threeLive());
+  check(@"continues from the live segment played", poll(backups, @"original", preroll), media(112, NSNotFound, 21, threeLive()));
+}
+
+// The live number before the ads doesn't count them, so by it the backup would get 112
+static void testBackupAfterPassedAds(void) {
+  printf("midroll passed through from before its first ad, then a backup\n");
+  TWAdBlockBackups *backups = launch();
+  openMaster(backups, @"channel", @"original");
+  NSString *midrollAds = media(110, 100, 20, join(@[ stitchedAd(22), live(), ad(), ad(), ad(), dateLine(26), live() ]));
+  poll(backups, @"original", midrollAds);
+  backupText = media(200, 102, 26, threeLive());
+  check(@"continues from the live segment played", poll(backups, @"original", midrollAds), media(114, 102, 26, threeLive()));
+}
+
+static void testSignedOutRefusal(void) {
+  printf("channel that refuses signed-out viewers\n");
+  NSString *suite = @"TwitchAdBlockTests";
+  tweakDefaults = [[NSUserDefaults alloc] initWithSuiteName:suite];
+  [tweakDefaults setBool:YES forKey:@"TWAdBlockSignedOutBackups"];
+  TWAdBlockBackups *backups = launch();
+  refuseSignedOut = YES;
+  openMaster(backups, @"channel", @"original");
+  NSString *before = media(100, 90, 0, threeLive());
+  poll(backups, @"original", before);
+  backupText = media(5000, 95, 10, threeLive());
+  NSString *breakText = media(105, 95, 10, announced());
+  check(@"three types refused", poll(backups, @"original", breakText), before);
+  check(@"then signed in", poll(backups, @"original", breakText), media(105, 95, 10, threeLive()));
+  refuseSignedOut = NO;
+  [tweakDefaults removePersistentDomainForName:suite];
+  tweakDefaults = nil;
+}
+
 int main(void) {
   @autoreleasepool {
     // Recent, or a backup counts as too far behind. Whole seconds, so dates compare exactly
     streamStart = [NSDate dateWithTimeIntervalSince1970:floor(NSDate.date.timeIntervalSince1970) - 60];
     testParser();
     testCleanup();
+    testFinishedAds();
     testNumbering();
+    testFinishedAdNumbering();
+    testBackupAfterPassedAds();
+    testSignedOutRefusal();
     printf("%d failed\n", failures);
     return failures != 0;
   }
