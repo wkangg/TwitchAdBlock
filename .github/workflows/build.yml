@@ -69,6 +69,10 @@ jobs:
       - name: Setup theos
         uses: ./.github/actions/setup-theos
 
+      # Theos converts the debs' plists to binary when it finds plistutil
+      - name: Add plistutil
+        run: echo "$THEOS/host-tools/plistutil" >> $GITHUB_PATH
+
       - name: Build rootless deb
         run: make package
         env:
@@ -108,13 +112,6 @@ jobs:
           echo "version=$(grep "^PACKAGE_VERSION =" Makefile | cut -d' ' -f3)" >> $GITHUB_OUTPUT
           echo "commit=$(git rev-parse --short HEAD)" >> $GITHUB_OUTPUT
 
-      - name: Install dependencies
-        run: |
-          sudo apt update
-          # theos-jailed needs plistutil from libplist >= 2.3 for the OpenStep-format Substrate
-          # Info.plist; 24.04 ships 2.3.0 (22.04's 2.2.0 fails on it and still exits 0)
-          sudo apt install -y rsync llvm xmlstarlet libplist-utils
-
       - name: Download IPA
         run: |
           # Not passed in through env: the log prints that before the mask applies, and the logs are public
@@ -130,6 +127,10 @@ jobs:
           done
           zip -T "${{ github.workspace }}/App.ipa"
 
+      # Before the IPA is read, which needs xmlstarlet from here
+      - name: Setup theos
+        uses: ./.github/actions/setup-theos
+
       - name: Get IPA Info
         id: ipa_info
         run: |
@@ -138,9 +139,6 @@ jobs:
           # break out of the string literals the Makefile compiles them into, or move the renamed IPA out of packages/
           echo "bundle-id=$(echo $info | xmlstarlet sel -t -v "/plist/dict/key[text()=\"CFBundleIdentifier\"]/following-sibling::*[1]/text()" | tr -cd '0-9A-Za-z.-')" >> $GITHUB_OUTPUT
           echo "version=$(echo $info | xmlstarlet sel -t -v "/plist/dict/key[text()=\"CFBundleShortVersionString\"]/following-sibling::*[1]/text()" | tr -cd '0-9A-Za-z._-')" >> $GITHUB_OUTPUT
-
-      - name: Setup theos
-        uses: ./.github/actions/setup-theos
 
       - name: Checkout theos-jailed
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -154,9 +152,11 @@ jobs:
 
       - name: Install theos-jailed
         run: |
-          ./theos-jailed/install
-          # Remove plistutil again so Theos leaves resource plists as XML, as before
-          sudo dpkg -r libplist-utils
+          # Needs plistutil from libplist >= 2.3 for the OpenStep-format Substrate Info.plist; 24.04 has 2.3.0 (22.04's
+          # 2.2.0 fails on it and still exits 0)
+          PATH="$THEOS/host-tools/plistutil:$PATH" ./theos-jailed/install
+          # Theos would convert the resource plists too if it found plistutil. It's only installed when Theos wasn't cached.
+          if command -v plistutil; then sudo dpkg -r libplist-utils; fi
 
       - name: Build IPA
         run: make package
