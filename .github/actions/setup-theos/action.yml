@@ -1,24 +1,36 @@
 name: Setup Theos
-description: Install Theos, or restore it from the cache when Theos and its SDKs haven't changed
+description: Install the latest Theos, with its toolchain and SDK from the cache when they haven't changed
 
 runs:
   using: composite
   steps:
+    # Theos changes about daily and clones in seconds, so it isn't cached. Its toolchain and SDKs are over a gigabyte to
+    # download and hardly ever change.
+    - name: Clone theos
+      shell: bash
+      run: |
+        clone() { rm -rf theos; git clone -q --depth 1 --recurse-submodules --shallow-submodules -j 8 https://github.com/theos/theos theos; }
+        clone || { sleep 5; clone; }
+
     - name: Theos cache key
       shell: bash
       # ImageOS (e.g. ubuntu24) because the cache holds programs from the runner
-      run: echo "theos_heads=$ImageOS-$(git ls-remote https://github.com/theos/theos HEAD | cut -f 1)-$(git ls-remote https://github.com/theos/sdks HEAD | cut -f 1)" >> $GITHUB_ENV
+      run: echo "theos_sdks=$ImageOS-$(git ls-remote https://github.com/theos/sdks HEAD | cut -f 1)" >> $GITHUB_ENV
 
-    # This file is part of the key, so changing what gets removed below makes a new cache
-    - name: Cache theos
+    # This file is part of the key, so changing what gets removed below, or theos-action's version (which picks the
+    # toolchain), makes a new cache
+    - name: Cache toolchain and SDK
       id: cache
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
-        path: ${{ github.workspace }}/theos
-        key: ${{ runner.os }}-${{ env.theos_heads }}-${{ hashFiles('.github/actions/setup-theos/action.yml') }}
+        path: |
+          theos/toolchain
+          theos/sdks
+          theos/host-tools
+        key: ${{ runner.os }}-${{ env.theos_sdks }}-${{ hashFiles('.github/actions/setup-theos/action.yml') }}
 
-    # Besides downloading Theos, this spends 5 to 30 seconds in apt. The runner already has all it installs except
-    # plistutil, so that's cached with Theos.
+    # Downloads the toolchain and SDKs into the clone above. It also spends 5 to 30 seconds in apt. The runner already has
+    # all it installs except plistutil, so that's cached too.
     - name: Setup theos
       if: ${{ steps.cache.outputs.cache-hit != 'true' }}
       uses: Randomblock1/theos-action@184d67154adbc25eb9b11694b9a51fdb55dee51d # v1.6
