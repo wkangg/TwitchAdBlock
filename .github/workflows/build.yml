@@ -163,8 +163,9 @@ jobs:
         env:
           FINALPACKAGE: 1
           SIDELOADED: 1
-          # theos-jailed defaults to zip -9 for final packages, which is slow on a large IPA
-          COMPRESSION: 6
+          # theos-jailed defaults to zip -9 for final packages, which is slow on a large IPA. When Freemote is bundled,
+          # its build unpacks this IPA and zips it again, so this one is only stored.
+          COMPRESSION: ${{ inputs.bundle_freemote && '0' || '6' }}
           IPA: ${{ github.workspace }}/App.ipa
           APP_VERSION: ${{ steps.ipa_info.outputs.version }}
           TW_BUNDLE_ID: ${{ steps.ipa_info.outputs.bundle-id }}
@@ -217,6 +218,8 @@ jobs:
           name: ${{ steps.ipa_name.outputs.name }}
           path: packages/*.ipa
           if-no-files-found: error
+          # An IPA is already compressed
+          compression-level: 0
 
   # Separate from the build, so nothing the build runs gets a token that can write
   release:
