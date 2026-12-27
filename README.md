@@ -35,7 +35,7 @@ The backup strategy draws on [Purple Adblock](https://github.com/arthurbolsoni/P
 
 ### Jailbroken
 
-Grab the rootful or rootless `.deb` from the latest [CI run](https://github.com/wkangg/TwitchAdBlock/actions/workflows/build.yml) (every push builds both) and install it with your package manager.
+Grab the rootful or rootless `.deb` from the latest [CI run](https://github.com/wkangg/TwitchAdBlock/actions/workflows/build.yml) (every push that changes the tweak builds both) and install it with your package manager.
 
 ### Sideloaded
 
@@ -109,7 +109,7 @@ The run fails without an IPA if [`tools/check.py`](tools/README.md) finds someth
 | `tools/` | Scripts that check a new Twitch release against the tweak, see [tools/README.md](tools/README.md) |
 | `vendor/fishhook/` | [fishhook](https://github.com/facebook/fishhook), vendored unmodified |
 | `layout/` | Localized strings bundle installed with the tweak |
-| `tests/` | Tests for ad detection and segment numbering. CI runs them on every push and on pull requests from forks; on a Mac, run `sh tests/run.sh` |
+| `tests/` | Tests for ad detection and segment numbering. CI runs them on pushes and fork pull requests that change code; on a Mac, run `sh tests/run.sh` |
 
 ## License
 

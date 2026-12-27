@@ -1,10 +1,25 @@
 name: Tests
 
 on:
+  # Only what the tests don't build is ignored, so a new file runs them until it's listed. Keep both lists the same.
   push:
+    paths-ignore:
+      - "**.md"
+      - "LICENSE"
+      - "tools/**"
+      - "layout/**"
+      - ".github/workflows/build.yml"
+      - ".github/actions/**"
   # Tests pull requests from forks. Their code is untrusted: this event gives it a read-only token and no secrets, so
   # never switch it to pull_request_target.
   pull_request:
+    paths-ignore:
+      - "**.md"
+      - "LICENSE"
+      - "tools/**"
+      - "layout/**"
+      - ".github/workflows/build.yml"
+      - ".github/actions/**"
 
 permissions:
   contents: read
