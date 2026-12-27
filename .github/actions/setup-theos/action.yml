@@ -8,11 +8,32 @@ runs:
       shell: bash
       run: echo "theos_heads=$(git ls-remote https://github.com/theos/theos HEAD | cut -f 1)-$(git ls-remote https://github.com/theos/sdks HEAD | cut -f 1)" >> $GITHUB_ENV
 
+    # This file is part of the key, so changing what gets removed below makes a new cache
     - name: Cache theos
+      id: cache
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ${{ github.workspace }}/theos
-        key: ${{ runner.os }}-${{ env.theos_heads }}
+        key: ${{ runner.os }}-${{ env.theos_heads }}-${{ hashFiles('.github/actions/setup-theos/action.yml') }}
 
     - name: Setup theos
       uses: Randomblock1/theos-action@184d67154adbc25eb9b11694b9a51fdb55dee51d # v1.6
+
+    # Theos is 4.5 GB and a build opens under 1 GB of it, so most of a job went to restoring the rest. The cache is saved
+    # after the job, so it's saved without these. Building for another SDK or in Swift means keeping more here.
+    - name: Remove what the builds don't use
+      if: ${{ steps.cache.outputs.cache-hit != 'true' }}
+      shell: bash
+      run: |
+        # The Makefile builds with the latest iOS SDK
+        cd "$THEOS/sdks"
+        latest=$(ls -d iPhoneOS*.sdk | sort -V | tail -1)
+        find . -mindepth 1 -maxdepth 1 -name '*.sdk' ! -name "$latest" -exec rm -rf {} +
+        # Swift for iOS (keeping the link to clang's own headers), static Swift for Linux, the debugger, the package
+        # manager and the editor tools. Theos runs swiftc for its version even in Objective-C projects, so that stays.
+        cd "$THEOS/toolchain/linux"
+        find iphone/lib/swift iphone/lib/swift-5.* -mindepth 1 -maxdepth 1 ! -name clang -exec rm -rf {} +
+        rm -rf host/lib/swift_static host/lib/liblldb* host/lib/libsourcekitd* host/lib/swift/pm
+        find host/bin -mindepth 1 -maxdepth 1 ! -name 'clang' ! -name 'clang++' ! -name 'clang-[0-9]*' ! -name 'swift' \
+          ! -name 'swiftc' ! -name 'swift-frontend' ! -name 'swift-driver' -exec rm -rf {} +
+        du -sh "$THEOS"
