@@ -131,6 +131,7 @@ jobs:
             zip -T "$GITHUB_WORKSPACE/App.ipa"
             echo $? > "$RUNNER_TEMP/ipa-status"
           ) > "$RUNNER_TEMP/ipa.log" 2>&1 < /dev/null &
+          echo $! > "$RUNNER_TEMP/ipa-pid"
 
       # Before the IPA is read, which needs xmlstarlet from here
       - name: Setup theos
@@ -138,8 +139,14 @@ jobs:
 
       - name: Finish downloading IPA
         run: |
-          until [ -s "$RUNNER_TEMP/ipa-status" ]; do sleep 0.2; done
+          # Also stops if the download died without a status, e.g. on a full disk, which would otherwise wait for hours
+          until [ -s "$RUNNER_TEMP/ipa-status" ] || ! kill -0 "$(cat "$RUNNER_TEMP/ipa-pid")" 2>/dev/null; do sleep 0.2; done
           cat "$RUNNER_TEMP/ipa.log"
+          if [ ! -s "$RUNNER_TEMP/ipa-status" ]; then
+            # The log can end mid-line, and ::error:: only works at the start of one
+            printf '\n%s\n' "::error::The IPA download stopped before it finished"
+            exit 1
+          fi
           exit "$(cat "$RUNNER_TEMP/ipa-status")"
 
       - name: Get IPA Info
