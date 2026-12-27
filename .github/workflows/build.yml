@@ -163,9 +163,8 @@ jobs:
         env:
           FINALPACKAGE: 1
           SIDELOADED: 1
-          # theos-jailed defaults to zip -9 for final packages, which is slow on a large IPA. When Freemote is bundled,
-          # its build unpacks this IPA and zips it again, so this one is only stored.
-          COMPRESSION: ${{ inputs.bundle_freemote && '0' || '6' }}
+          # Only stored: "Compress IPA" compresses it on every core, which zip can't
+          COMPRESSION: 0
           IPA: ${{ github.workspace }}/App.ipa
           APP_VERSION: ${{ steps.ipa_info.outputs.version }}
           TW_BUNDLE_ID: ${{ steps.ipa_info.outputs.bundle-id }}
@@ -191,7 +190,17 @@ jobs:
         env:
           FINALPACKAGE: 1
           SIDELOADED: 1
-          COMPRESSION: 6
+          COMPRESSION: 0
+
+      # zip only uses one core. 7z's level 1 comes out within 2% of zip -6's size.
+      - name: Compress IPA
+        run: |
+          ipa=$(realpath packages/*.ipa)
+          unzip -q "$ipa" -d "$RUNNER_TEMP/ipa"
+          rm "$ipa"
+          cd "$RUNNER_TEMP/ipa"
+          # -snl keeps symlinks as links, like zip -y
+          7z a -tzip -mx=1 -snl "$ipa" Payload
 
       - name: Rename IPA
         id: ipa_name
